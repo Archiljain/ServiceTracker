@@ -14,3 +14,7 @@ python-multipart==0.0.20
 pytest==8.3.5
 httpx==0.28.1
 pytest-asyncio==0.25.3
+slowapi==0.1.10
+redis==8.2.0
+fakeredis==2.41.0
+lupa==2.8

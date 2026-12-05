@@ -99,3 +99,47 @@ def admin_token(admin_user):
 @pytest.fixture
 def office_token(office_user):
     return create_access_token(subject=str(office_user.id))
+
+
+@pytest.fixture
+def technician_user(db_session):
+    user = User(
+        full_name="Technician Worker",
+        email="tech@test.com",
+        phone="9876543210",
+        password_hash=get_password_hash("TechPass123"),
+        role=UserRole.TECHNICIAN,
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+@pytest.fixture
+def technician_token(technician_user):
+    return create_access_token(subject=str(technician_user.id))
+
+
+@pytest.fixture
+def other_technician_user(db_session):
+    user = User(
+        full_name="Second Technician",
+        email="tech2@test.com",
+        phone="9876543211",
+        password_hash=get_password_hash("Tech2Pass123"),
+        role=UserRole.TECHNICIAN,
+        is_active=True,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+@pytest.fixture
+def other_technician_token(other_technician_user):
+    return create_access_token(subject=str(other_technician_user.id))
+
+

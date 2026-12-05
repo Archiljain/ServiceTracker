@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.core.config import settings
 from app.core.database import Base
 # Import all models so metadata includes them
-from app.models import User, Branch, Customer, ServiceRequest
+from app.models import User, Branch, Customer, ServiceRequest, ServiceStatusHistory, ServiceIdSequence
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -47,10 +47,15 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    # Use create_engine directly from our application's engine or settings to bypass any configparser issues
-    from app.core.database import engine
+    connection = config.attributes.get("connection", None)
+    if connection is None:
+        from app.core.database import engine
+        connection = engine.connect()
+        should_close = True
+    else:
+        should_close = False
 
-    with engine.connect() as connection:
+    try:
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
@@ -59,6 +64,9 @@ def run_migrations_online() -> None:
 
         with context.begin_transaction():
             context.run_migrations()
+    finally:
+        if should_close:
+            connection.close()
 
 
 if context.is_offline_mode():

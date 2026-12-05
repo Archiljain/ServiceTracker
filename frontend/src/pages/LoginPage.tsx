@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { Wrench, Lock, Mail, AlertCircle, ShieldCheck } from 'lucide-react';
+import { ApiError } from '../services/api';
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
@@ -9,11 +10,24 @@ export const LoginPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const { login } = useAuth();
+  const { login, user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const from = (location.state as any)?.from?.pathname || '/';
+  const from = (location.state as any)?.from?.pathname;
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      if (from && from !== '/login') {
+        navigate(from, { replace: true });
+      } else if (user.role === 'technician') {
+        navigate('/technician', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
+    }
+  }, [isAuthenticated, user, from, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -21,10 +35,30 @@ export const LoginPage: React.FC = () => {
     setSubmitting(true);
 
     try {
-      await login(email, password);
-      navigate(from, { replace: true });
+      const authenticatedUser = await login(email, password);
+      if (from && from !== '/login' && from !== '/') {
+        navigate(from, { replace: true });
+      } else if (authenticatedUser.role === 'technician') {
+        navigate('/technician', { replace: true });
+      } else {
+        navigate('/', { replace: true });
+      }
     } catch (err: any) {
-      setError(err.message || 'Authentication failed. Please verify your credentials.');
+      if (err instanceof ApiError) {
+        if (err.status === 401) {
+          setError(err.message || 'Incorrect email or password.');
+        } else if (err.status === 403) {
+          setError(err.message || 'Account is inactive. Please contact your administrator.');
+        } else if (err.status === 0) {
+          setError('Unable to connect to the server. Please check your network connection.');
+        } else if (err.status >= 500) {
+          setError('An internal server error occurred. Please try again later.');
+        } else {
+          setError(err.message || 'Authentication failed. Please verify your credentials.');
+        }
+      } else {
+        setError(err.message || 'Authentication failed. Please verify your credentials.');
+      }
     } finally {
       setSubmitting(false);
     }

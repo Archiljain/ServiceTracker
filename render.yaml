@@ -1,0 +1,55 @@
+# Render Blueprint for ServiceTrack (Frontend Static Site + Backend Python Web Service)
+# Do NOT add database or Redis creation blocks here; Supabase PostgreSQL and Upstash Redis
+# are provisioned externally and configured via secret environment variables (sync: false).
+
+services:
+  - type: web
+    name: servicetrack-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: PROJECT_NAME
+        value: ServiceTrack API
+      - key: API_V1_STR
+        value: /api
+      - key: ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "480"
+      - key: RATE_LIMIT_PUBLIC_TRACKING
+        value: 30/minute
+      - key: RATE_LIMIT_STRATEGY
+        value: moving-window
+      - key: RATE_LIMIT_IN_MEMORY_FALLBACK
+        value: "false"
+      - key: RATE_LIMIT_FAIL_CLOSED_ON_REDIS_ERROR
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: TRUSTED_PROXIES
+        sync: false
+
+  - type: web
+    name: servicetrack-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false

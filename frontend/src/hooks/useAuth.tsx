@@ -1,11 +1,11 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import type { User } from '../types';
 import { authService } from '../services/auth';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   logout: () => void;
   isAuthenticated: boolean;
 }
@@ -16,31 +16,47 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    const initAuth = async () => {
-      const token = authService.getToken();
-      if (!token) {
-        setLoading(false);
-        return;
-      }
-      try {
-        const currentUser = await authService.getMe();
-        setUser(currentUser);
-      } catch (err) {
-        authService.logout();
-        setUser(null);
-      } finally {
-        setLoading(false);
-      }
-    };
+  const initAuth = useCallback(async () => {
+    const token = authService.getToken();
+    if (!token) {
+      setUser(null);
+      setLoading(false);
+      return;
+    }
 
-    initAuth();
+    try {
+      const currentUser = await authService.getMe();
+      setUser(currentUser);
+    } catch {
+      // Token is invalid, expired, or account was deactivated
+      authService.logout();
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const login = async (email: string, password: string) => {
+  useEffect(() => {
+    initAuth();
+
+    // Listen for global unauthorized or logout events dispatched by the API client
+    const handleUnauthorized = () => {
+      setUser(null);
+    };
+
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    window.addEventListener('auth:logout', handleUnauthorized);
+    return () => {
+      window.removeEventListener('auth:unauthorized', handleUnauthorized);
+      window.removeEventListener('auth:logout', handleUnauthorized);
+    };
+  }, [initAuth]);
+
+  const login = async (email: string, password: string): Promise<User> => {
     await authService.login(email, password);
     const currentUser = await authService.getMe();
     setUser(currentUser);
+    return currentUser;
   };
 
   const logout = () => {
