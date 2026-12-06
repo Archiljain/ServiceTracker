@@ -9,7 +9,7 @@ import {
   ClipboardList, 
   PlusCircle, 
   Users, 
-  HardHat, 
+  Lock,
   BarChart3, 
   Settings, 
   Search, 
@@ -57,7 +57,7 @@ export const MainLayout: React.FC = () => {
     }
   };
 
-  const navItems = [
+  const navItems: Array<{ name: string; path: string; icon: React.ComponentType<{ className?: string }>; locked?: boolean }> = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     { 
       name: 'Service Requests', 
@@ -65,10 +65,9 @@ export const MainLayout: React.FC = () => {
       icon: ClipboardList, 
     },
     { name: 'New Service Request', path: '/service-requests/new', icon: PlusCircle },
-    { name: 'Customers', path: '/customers', icon: Users },
-    { name: 'Technicians', path: '/technicians', icon: HardHat },
-    { name: 'Reports', path: '/reports', icon: BarChart3 },
-    { name: 'Settings', path: '/settings', icon: Settings },
+    { name: 'Customers', path: '/customers', icon: Users, locked: true },
+    { name: 'Reports', path: '/reports', icon: BarChart3, locked: true },
+    { name: 'Settings', path: '/settings', icon: Settings, locked: true },
   ];
 
   return (
@@ -81,10 +80,10 @@ export const MainLayout: React.FC = () => {
         />
       )}
 
-      {/* 1. Navy / Dark Blue Sidebar (Fixed on mobile drawer, static on lg screens) */}
+      {/* 1. Navy / Dark Blue Sidebar (Fixed on mobile drawer, sticky locked on lg screens) */}
       <aside className={`
         fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 border-r border-slate-800 flex flex-col flex-shrink-0 transition-transform duration-200 ease-in-out
-        lg:static lg:translate-x-0
+        lg:sticky lg:top-0 lg:h-screen lg:translate-x-0
         ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
         {/* Brand Header */}
@@ -113,6 +112,25 @@ export const MainLayout: React.FC = () => {
           </div>
           {navItems.map((item) => {
             const Icon = item.icon;
+            if (item.locked) {
+              return (
+                <div
+                  key={item.name}
+                  title="Coming soon"
+                  aria-disabled="true"
+                  className="flex items-center justify-between px-3 py-2.5 rounded-md text-sm font-medium text-slate-500 cursor-not-allowed select-none opacity-75"
+                >
+                  <div className="flex items-center space-x-3 truncate">
+                    <Icon className="w-4 h-4 flex-shrink-0 text-slate-600" />
+                    <span className="truncate">{item.name}</span>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-800/80 px-1.5 py-0.5 rounded">
+                    <Lock className="w-2.5 h-2.5" />
+                    <span>Soon</span>
+                  </span>
+                </div>
+              );
+            }
             const isActive = location.pathname === item.path;
             return (
               <Link

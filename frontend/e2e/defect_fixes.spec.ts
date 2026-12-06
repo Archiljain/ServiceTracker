@@ -257,4 +257,98 @@ test.describe('Sprint 3C.4E — Task 3: Sidebar Active Badge Removal', () => {
     await expect(page.getByRole('link', { name: 'Service Requests' })).toBeVisible();
     await expect(page.getByText('68 active')).toHaveCount(0);
   });
+
+  test('Live dashboard, locked sidebar/tabs, technician login option, and staff creation modal', async ({ page }) => {
+    // 1. Login page offers Technician portal option
+    await page.goto('/login', { waitUntil: 'networkidle' });
+    await expect(page.getByRole('tab', { name: 'Office / Admin' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Technician' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Technician' }).click();
+    await expect(page.getByRole('button', { name: /Sign In to Technician Portal/i })).toBeVisible();
+
+    // 2. Authenticated Admin sees live zeroed dashboard & locked sidebar items
+    await page.addInitScript(() => {
+      window.localStorage.setItem('access_token', 'mock-admin-jwt');
+    });
+    await page.route('**/api/v1/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
+    );
+    await page.route('**/api/**/auth/me', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: 'admin-1',
+          email: 'admin@servicetrack.internal',
+          full_name: 'Admin User',
+          role: 'admin',
+          is_active: true,
+          created_at: '2026-12-01T00:00:00Z',
+          updated_at: '2026-12-01T00:00:00Z',
+        }),
+      })
+    );
+    await page.route('**/api/**/health', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'online', service: 'ServiceTrack API', environment: 'production', database: 'healthy' }),
+      })
+    );
+    await page.route('**/api/**/service-requests/metrics*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ total_active: 0, in_diagnosis: 0, under_repair: 0, ready_for_delivery: 0 }),
+      })
+    );
+    await page.route('**/api/**/office/queue*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) })
+    );
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/', { waitUntil: 'networkidle' });
+
+    // Hardcoded mock values are gone
+    await expect(page.getByText('Ramesh Rao')).toHaveCount(0);
+    await expect(page.getByText('28 (41%)')).toHaveCount(0);
+    await expect(page.getByText('No recent workshop activity yet.')).toBeVisible();
+
+    // Sidebar: Technicians tab removed, Customers/Reports/Settings locked (not links)
+    await expect(page.getByRole('link', { name: 'Technicians' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Customers' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Reports' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Settings' })).toHaveCount(0);
+    await expect(page.locator('aside [aria-disabled="true"]')).toHaveCount(3);
+
+    // 3. Staff Management modal creates office/technician user
+    await page.route('**/api/**/users/', async (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON();
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: 'new-tech-1',
+            full_name: body.full_name,
+            email: body.email,
+            role: body.role,
+            is_active: true,
+            created_at: '2026-12-07T00:00:00Z',
+          }),
+        });
+      } else {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
+      }
+    });
+
+    await page.getByRole('link', { name: 'Staff Management' }).click();
+    await page.getByRole('button', { name: 'Create Staff Account' }).click();
+    await page.locator('#staff-full-name').fill('Vikram Tech');
+    await page.locator('#staff-email').fill('vikram@servicetrack.internal');
+    await page.locator('#staff-password').fill('Secret123');
+    await page.locator('#staff-role').selectOption('technician');
+    await page.getByRole('button', { name: 'Create Account' }).click();
+    await expect(page.getByText(/Created technician account for Vikram Tech/i)).toBeVisible();
+  });
 });

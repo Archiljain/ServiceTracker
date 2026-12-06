@@ -13,10 +13,6 @@ import {
 } from 'lucide-react';
 import { serviceRequestService } from '../services/serviceRequest';
 import type { ServiceRequest, ServiceRequestStatus } from '../types';
-import { 
-  MOCK_RECENT_ACTIVITIES,
-  MOCK_STATUS_BREAKDOWN 
-} from '../services/mockDashboardData';
 
 export const DashboardPage: React.FC = () => {
   const [stats, setStats] = useState({
@@ -105,6 +101,19 @@ export const DashboardPage: React.FC = () => {
         );
     }
   };
+
+  const totalActive = stats.totalActiveRequests;
+  const otherActive = Math.max(
+    0,
+    totalActive - stats.underRepair - stats.awaitingDiagnosis - stats.readyForDelivery
+  );
+  const pct = (count: number) => (totalActive > 0 ? Math.round((count / totalActive) * 100) : 0);
+  const liveStatusBreakdown = [
+    { status: 'Under Repair', count: stats.underRepair, percentage: pct(stats.underRepair), colorClass: 'bg-blue-600' },
+    { status: 'Awaiting Diagnosis', count: stats.awaitingDiagnosis, percentage: pct(stats.awaitingDiagnosis), colorClass: 'bg-amber-500' },
+    { status: 'Ready for Delivery', count: stats.readyForDelivery, percentage: pct(stats.readyForDelivery), colorClass: 'bg-emerald-600' },
+    { status: 'Intake / Parts / Testing', count: otherActive, percentage: pct(otherActive), colorClass: 'bg-slate-400' },
+  ];
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -324,7 +333,7 @@ export const DashboardPage: React.FC = () => {
               </span>
             </div>
             <div className="space-y-3">
-              {MOCK_STATUS_BREAKDOWN.map((item) => (
+              {liveStatusBreakdown.map((item) => (
                 <div key={item.status} className="space-y-1.5">
                   <div className="flex justify-between items-center text-xs text-slate-700 font-medium">
                     <span className="truncate pr-2">{item.status}</span>
@@ -342,8 +351,8 @@ export const DashboardPage: React.FC = () => {
               ))}
             </div>
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-              <span>All active workshop statuses accounted for</span>
-              <span className="font-mono font-medium text-slate-700">100%</span>
+              <span>Live active workshop pipeline</span>
+              <span className="font-mono font-medium text-slate-700">{totalActive > 0 ? '100%' : '0%'}</span>
             </div>
           </div>
 
@@ -355,22 +364,28 @@ export const DashboardPage: React.FC = () => {
               </h3>
               <Activity className="w-4 h-4 text-slate-400" />
             </div>
-            <div className="divide-y divide-slate-100">
-              {MOCK_RECENT_ACTIVITIES.map((act) => (
-                <div key={act.id} className="py-2.5 first:pt-0 last:pb-0">
-                  <div className="text-xs text-slate-800 font-medium leading-snug">
-                    {act.action}
+            {recentRequests.length === 0 ? (
+              <p className="text-xs text-slate-500 py-2">No recent workshop activity yet.</p>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {recentRequests.map((req) => (
+                  <div key={req.id} className="py-2.5 first:pt-0 last:pb-0">
+                    <div className="text-xs text-slate-800 font-medium leading-snug">
+                      {req.machine_brand} {req.machine_model} — {req.status.replace(/_/g, ' ')}
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
+                      <Link to={`/service-requests/${req.id}`} className="font-mono text-blue-600 hover:underline font-medium">
+                        {req.service_number}
+                      </Link>
+                      <span>{new Date(req.updated_at || req.created_at).toLocaleDateString()}</span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      Technician: {req.assigned_technician?.full_name || 'Unassigned'}
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1">
-                    <span className="font-mono text-blue-600 font-medium">{act.serviceNumber}</span>
-                    <span>{act.timestamp}</span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 mt-0.5">
-                    Logged by {act.actor}
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

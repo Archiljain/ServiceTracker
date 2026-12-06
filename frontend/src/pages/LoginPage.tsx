@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Wrench, Lock, Mail, AlertCircle, ShieldCheck } from 'lucide-react';
+import { Wrench, Lock, Mail, AlertCircle, ShieldCheck, HardHat, Briefcase } from 'lucide-react';
 import { ApiError } from '../services/api';
 
 export const LoginPage: React.FC = () => {
+  const [portalMode, setPortalMode] = useState<'office' | 'technician'>('office');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +83,38 @@ export const LoginPage: React.FC = () => {
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-6 shadow-sm border border-slate-200 sm:rounded-lg sm:px-10">
+          {/* Portal Switcher: Office/Admin vs Technician Login */}
+          <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg mb-6" role="tablist" aria-label="Login portal type">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={portalMode === 'office'}
+              onClick={() => setPortalMode('office')}
+              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                portalMode === 'office'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Briefcase className="w-3.5 h-3.5" />
+              <span>Office / Admin</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={portalMode === 'technician'}
+              onClick={() => setPortalMode('technician')}
+              className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                portalMode === 'technician'
+                  ? 'bg-white text-blue-700 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <HardHat className="w-3.5 h-3.5" />
+              <span>Technician</span>
+            </button>
+          </div>
+
           <form className="space-y-5" onSubmit={handleSubmit}>
             {error && (
               <div className="rounded-md bg-red-50 p-4 border border-red-200">
@@ -94,7 +127,7 @@ export const LoginPage: React.FC = () => {
 
             <div>
               <label htmlFor="email" className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
-                Staff Email
+                {portalMode === 'technician' ? 'Technician Email' : 'Staff Email'}
               </label>
               <div className="mt-1.5 relative rounded-md shadow-sm">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
@@ -150,7 +183,7 @@ export const LoginPage: React.FC = () => {
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4" />
-                    <span>Sign In to Service Portal</span>
+                    <span>{portalMode === 'technician' ? 'Sign In to Technician Portal' : 'Sign In to Service Portal'}</span>
                   </>
                 )}
               </button>
