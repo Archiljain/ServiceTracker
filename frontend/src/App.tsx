@@ -12,6 +12,7 @@ import { TechnicianQueuePage } from './pages/TechnicianQueuePage';
 import { TechnicianJobDetailPage } from './pages/TechnicianJobDetailPage';
 import { PublicTrackingPage } from './pages/PublicTrackingPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 
 export function App() {
   return (
@@ -79,6 +80,7 @@ export function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <PwaUpdateBanner />
       </BrowserRouter>
     </AuthProvider>
   );
