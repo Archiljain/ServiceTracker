@@ -139,38 +139,38 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {/* 2. Key Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-4 gap-2 sm:gap-4">
         {/* Total Active Requests */}
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Total Active Requests
+        <div className="bg-white p-2.5 sm:p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider leading-tight truncate">
+              Total Active
             </span>
-            <div className="w-8 h-8 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center">
+            <div className="hidden sm:flex w-8 h-8 rounded-md bg-slate-100 text-slate-600 items-center justify-center shrink-0">
               <ClipboardList className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-4">
-            <div className="text-2xl font-bold text-slate-900">{stats.totalActiveRequests}</div>
-            <div className="text-xs text-slate-500 mt-1">
+          <div className="mt-1.5 sm:mt-4">
+            <div className="text-lg sm:text-2xl font-bold text-slate-900">{stats.totalActiveRequests}</div>
+            <div className="hidden sm:block text-xs text-slate-500 mt-1">
               Currently in service pipeline
             </div>
           </div>
         </div>
 
         {/* Awaiting Diagnosis */}
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Awaiting Diagnosis
+        <div className="bg-white p-2.5 sm:p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider leading-tight truncate">
+              Diagnosis
             </span>
-            <div className="w-8 h-8 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center">
+            <div className="hidden sm:flex w-8 h-8 rounded-md bg-amber-50 text-amber-600 items-center justify-center shrink-0">
               <Clock className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-4">
-            <div className="text-2xl font-bold text-amber-600">{stats.awaitingDiagnosis}</div>
-            <div className="text-xs text-amber-700 mt-1 flex items-center">
+          <div className="mt-1.5 sm:mt-4">
+            <div className="text-lg sm:text-2xl font-bold text-amber-600">{stats.awaitingDiagnosis}</div>
+            <div className="hidden sm:flex text-xs text-amber-700 mt-1 items-center">
               <AlertCircle className="w-3.5 h-3.5 mr-1 flex-shrink-0" />
               <span>Pending initial inspection</span>
             </div>
@@ -178,36 +178,36 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Under Repair */}
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Under Repair
+        <div className="bg-white p-2.5 sm:p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider leading-tight truncate">
+              Repairing
             </span>
-            <div className="w-8 h-8 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div className="hidden sm:flex w-8 h-8 rounded-md bg-blue-50 text-blue-600 items-center justify-center shrink-0">
               <Wrench className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-4">
-            <div className="text-2xl font-bold text-blue-600">{stats.underRepair}</div>
-            <div className="text-xs text-slate-500 mt-1">
+          <div className="mt-1.5 sm:mt-4">
+            <div className="text-lg sm:text-2xl font-bold text-blue-600">{stats.underRepair}</div>
+            <div className="hidden sm:block text-xs text-slate-500 mt-1">
               Active technician work
             </div>
           </div>
         </div>
 
         {/* Ready for Delivery */}
-        <div className="bg-white p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Ready for Delivery
+        <div className="bg-white p-2.5 sm:p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between min-w-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider leading-tight truncate">
+              Ready
             </span>
-            <div className="w-8 h-8 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <div className="hidden sm:flex w-8 h-8 rounded-md bg-emerald-50 text-emerald-600 items-center justify-center shrink-0">
               <CheckCircle2 className="w-4 h-4" />
             </div>
           </div>
-          <div className="mt-4">
-            <div className="text-2xl font-bold text-emerald-600">{stats.readyForDelivery}</div>
-            <div className="text-xs text-emerald-700 mt-1 flex items-center">
+          <div className="mt-1.5 sm:mt-4">
+            <div className="text-lg sm:text-2xl font-bold text-emerald-600">{stats.readyForDelivery}</div>
+            <div className="hidden sm:flex text-xs text-emerald-700 mt-1 items-center">
               <CheckCircle2 className="w-3.5 h-3.5 mr-1 flex-shrink-0" />
               <span>Completed and tested</span>
             </div>

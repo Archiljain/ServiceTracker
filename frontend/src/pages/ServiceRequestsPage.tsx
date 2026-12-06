@@ -433,55 +433,55 @@ export const ServiceRequestsPage: React.FC = () => {
       )}
 
       {/* 2. Compact Live Summary Pipeline Cards (Accurate Database Aggregates) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-4 gap-2 sm:gap-4">
         {/* Total Database Matches */}
-        <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              {hasActiveFilters ? 'Filtered Requests' : 'Total Requests'}
+        <div className="bg-white p-2.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between min-w-0">
+          <div className="min-w-0">
+            <span className="block text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider truncate">
+              {hasActiveFilters ? 'Filtered' : 'Total'}
             </span>
-            <div className="text-xl font-bold text-slate-900 mt-1">{metrics.total}</div>
+            <div className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5 sm:mt-1">{metrics.total}</div>
           </div>
-          <div className="w-9 h-9 rounded-md bg-slate-100 text-slate-600 flex items-center justify-center flex-shrink-0">
+          <div className="hidden sm:flex w-9 h-9 rounded-md bg-slate-100 text-slate-600 items-center justify-center flex-shrink-0">
             <ClipboardList className="w-4 h-4" />
           </div>
         </div>
 
         {/* In Diagnosis */}
-        <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-amber-600 uppercase tracking-wider">
-              In Diagnosis
+        <div className="bg-white p-2.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between min-w-0">
+          <div className="min-w-0">
+            <span className="block text-[10px] sm:text-xs font-semibold text-amber-600 uppercase tracking-tight sm:tracking-wider truncate">
+              Diagnosis
             </span>
-            <div className="text-xl font-bold text-amber-600 mt-1">{metrics.in_diagnosis}</div>
+            <div className="text-lg sm:text-xl font-bold text-amber-600 mt-0.5 sm:mt-1">{metrics.in_diagnosis}</div>
           </div>
-          <div className="w-9 h-9 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center flex-shrink-0">
+          <div className="hidden sm:flex w-9 h-9 rounded-md bg-amber-50 text-amber-600 items-center justify-center flex-shrink-0">
             <Clock className="w-4 h-4" />
           </div>
         </div>
 
         {/* Under Repair */}
-        <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-blue-600 uppercase tracking-wider">
-              Under Repair
+        <div className="bg-white p-2.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between min-w-0">
+          <div className="min-w-0">
+            <span className="block text-[10px] sm:text-xs font-semibold text-blue-600 uppercase tracking-tight sm:tracking-wider truncate">
+              Repair
             </span>
-            <div className="text-xl font-bold text-blue-600 mt-1">{metrics.under_repair}</div>
+            <div className="text-lg sm:text-xl font-bold text-blue-600 mt-0.5 sm:mt-1">{metrics.under_repair}</div>
           </div>
-          <div className="w-9 h-9 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0">
+          <div className="hidden sm:flex w-9 h-9 rounded-md bg-blue-50 text-blue-600 items-center justify-center flex-shrink-0">
             <Wrench className="w-4 h-4" />
           </div>
         </div>
 
         {/* Ready / Delivered */}
-        <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between">
-          <div>
-            <span className="text-xs font-semibold text-emerald-600 uppercase tracking-wider">
-              Ready / Delivered
+        <div className="bg-white p-2.5 sm:p-4 rounded-lg border border-slate-200 shadow-sm flex items-center justify-between min-w-0">
+          <div className="min-w-0">
+            <span className="block text-[10px] sm:text-xs font-semibold text-emerald-600 uppercase tracking-tight sm:tracking-wider truncate">
+              Ready
             </span>
-            <div className="text-xl font-bold text-emerald-600 mt-1">{metrics.ready_or_delivered}</div>
+            <div className="text-lg sm:text-xl font-bold text-emerald-600 mt-0.5 sm:mt-1">{metrics.ready_or_delivered}</div>
           </div>
-          <div className="w-9 h-9 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center flex-shrink-0">
+          <div className="hidden sm:flex w-9 h-9 rounded-md bg-emerald-50 text-emerald-600 items-center justify-center flex-shrink-0">
             <CheckCircle2 className="w-4 h-4" />
           </div>
         </div>
