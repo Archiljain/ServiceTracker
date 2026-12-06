@@ -16,7 +16,8 @@ import {
   ArrowLeft,
   Copy,
   Check,
-  Loader2
+  Loader2,
+  MessageCircle
 } from 'lucide-react';
 import { 
   COMMON_MACHINE_CATEGORIES, 
@@ -33,6 +34,7 @@ interface RegistrationSuccessData {
   service_number: string;
   tracking_token: string;
   customer_name: string;
+  customer_mobile: string;
   machine_brand: string;
   machine_model: string;
   created_at: string;
@@ -290,6 +292,7 @@ export const NewServiceRequestPage: React.FC = () => {
         service_number: result.service_number,
         tracking_token: result.tracking_token,
         customer_name: fullName.trim(),
+        customer_mobile: mobileNumber.trim(),
         machine_brand: effectiveBrand,
         machine_model: machineModel.trim(),
         created_at: result.created_at,
@@ -319,6 +322,18 @@ export const NewServiceRequestPage: React.FC = () => {
       setLinkCopied(true);
       setTimeout(() => setLinkCopied(false), 2500);
     });
+  };
+
+  const getWhatsAppUrl = (data: RegistrationSuccessData) => {
+    const trackingUrl = `${window.location.origin}/track/${data.tracking_token}`;
+    const digits = data.customer_mobile.replace(/\D/g, '');
+    const waPhone = digits.length === 10 ? `91${digits}` : digits;
+    const text = encodeURIComponent(
+      `Hello ${data.customer_name}, your ${data.machine_brand} ${data.machine_model} has been registered at ServiceTrack (Service ID: ${data.service_number}). Track live repair updates here: ${trackingUrl}`
+    );
+    return waPhone.length >= 10
+      ? `https://wa.me/${waPhone}?text=${text}`
+      : `https://wa.me/?text=${text}`;
   };
 
   const handleResetForm = () => {
@@ -430,17 +445,17 @@ export const NewServiceRequestPage: React.FC = () => {
             <p className="text-xs text-slate-600">
               Share this tracking link directly with the customer via SMS or WhatsApp for live repair status updates:
             </p>
-            <div className="flex items-center space-x-2 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               <input
                 type="text"
                 readOnly
                 value={`${window.location.origin}/track/${registeredSuccess.tracking_token}`}
-                className="flex-1 bg-slate-50 border border-slate-300 rounded px-3 py-1.5 text-xs font-mono text-slate-700 select-all"
+                className="flex-1 min-w-[200px] bg-slate-50 border border-slate-300 rounded px-3 py-1.5 text-xs font-mono text-slate-700 select-all"
               />
               <button
                 type="button"
                 onClick={handleCopyTrackingLink}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold shadow-xs transition-colors"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold shadow-xs transition-colors cursor-pointer"
               >
                 {linkCopied ? (
                   <>
@@ -454,6 +469,15 @@ export const NewServiceRequestPage: React.FC = () => {
                   </>
                 )}
               </button>
+              <a
+                href={getWhatsAppUrl(registeredSuccess)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold shadow-xs transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Send via WhatsApp</span>
+              </a>
             </div>
           </div>
 
