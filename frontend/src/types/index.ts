@@ -139,6 +139,7 @@ export interface ServiceRequestCreateInput {
   condition_notes?: string | null;
   urgency: ServiceRequestUrgency;
   branch_id?: string | null;
+  assigned_technician_id?: string | null;
 }
 
 export interface ServiceRequestCreateResponse extends ServiceRequest {

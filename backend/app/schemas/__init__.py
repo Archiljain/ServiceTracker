@@ -204,6 +204,7 @@ class ServiceRequestBase(BaseModel):
 class ServiceRequestCreate(ServiceRequestBase):
     customer_id: uuid.UUID
     serial_number: Optional[str] = None
+    assigned_technician_id: Optional[uuid.UUID] = None
 
     @field_validator("machine_brand", "machine_model", "machine_category", "reported_problem")
     @classmethod

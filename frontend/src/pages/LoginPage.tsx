@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { Wrench, Lock, Mail, AlertCircle, ShieldCheck, HardHat, Briefcase } from 'lucide-react';
+import { Lock, Mail, AlertCircle, ShieldCheck, HardHat, Briefcase } from 'lucide-react';
 import { ApiError } from '../services/api';
 
 export const LoginPage: React.FC = () => {
@@ -69,9 +69,11 @@ export const LoginPage: React.FC = () => {
     <div className="min-h-screen bg-slate-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8 font-sans">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
         <div className="flex justify-center">
-          <div className="w-12 h-12 bg-blue-600 rounded-lg flex items-center justify-center text-white shadow-md">
-            <Wrench className="w-7 h-7" />
-          </div>
+          <img
+            src="/logo.png"
+            alt="Shanta Marketing"
+            className="h-24 w-auto object-contain"
+          />
         </div>
         <h2 className="mt-4 text-center text-2xl font-bold tracking-tight text-slate-900">
           ServiceTrack

@@ -17,6 +17,7 @@ from app.models import (
     ServiceRequestStatus,
     ServiceRequestUrgency,
     ServiceStatusHistory,
+    TechnicianAssignment,
     User,
     UserRole,
 )
@@ -72,6 +73,26 @@ def create_service_request(
                 detail=f"Branch with ID '{request_in.branch_id}' does not exist.",
             )
 
+    # 2b. Validate assigned technician if specified
+    assigned_technician = None
+    if request_in.assigned_technician_id:
+        assigned_technician = db.query(User).filter(User.id == request_in.assigned_technician_id).first()
+        if not assigned_technician:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Technician with ID '{request_in.assigned_technician_id}' not found.",
+            )
+        if assigned_technician.role != UserRole.TECHNICIAN:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"User '{assigned_technician.full_name}' does not have the technician role.",
+            )
+        if not assigned_technician.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot assign job to inactive technician '{assigned_technician.full_name}'.",
+            )
+
     try:
         # 3. Generate concurrency-safe sequential service number
         service_number = generate_service_number(db)
@@ -94,6 +115,7 @@ def create_service_request(
             payment_status=PaymentStatus.PENDING,
             urgency=request_in.urgency,
             branch_id=request_in.branch_id,
+            assigned_technician_id=assigned_technician.id if assigned_technician else None,
             tracking_token_hash=tracking_token_hash,
             registered_by=current_user.id,
         )
@@ -110,6 +132,17 @@ def create_service_request(
             customer_visible_notes="Machine received at service center",
         )
         db.add(initial_history)
+
+        if assigned_technician:
+            db.add(
+                TechnicianAssignment(
+                    service_request_id=service_request.id,
+                    technician_id=assigned_technician.id,
+                    assigned_by_user_id=current_user.id,
+                    reassignment_reason="Assigned during intake registration",
+                    assigned_at=datetime.now(timezone.utc),
+                )
+            )
 
         # 7. Atomic transaction commit
         db.commit()

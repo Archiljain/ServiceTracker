@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { 
   Wrench, 
@@ -12,7 +12,7 @@ import {
   Languages, 
   ShieldCheck, 
   Flame, 
-  Layers,
+  LogOut,
   RefreshCw,
   Search,
   AlertCircle
@@ -23,7 +23,7 @@ import { technicianService } from '../services/technicianService';
 import type { TechnicianJobItem, ServiceRequestStatus } from '../types';
 
 export const TechnicianQueuePage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   // Language state (default Simple Hindi)
@@ -118,8 +118,8 @@ export const TechnicianQueuePage: React.FC = () => {
       <header className="sticky top-0 z-30 bg-slate-900 text-white shadow-md px-4 py-3 border-b border-slate-800">
         <div className="max-w-xl mx-auto flex items-center justify-between">
           <div className="flex items-center space-x-2.5">
-            <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-sm flex-shrink-0">
-              <Wrench className="w-6 h-6" />
+            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1 shadow-sm flex-shrink-0 overflow-hidden">
+              <img src="/logo.png" alt="Shanta Marketing" className="w-full h-full object-contain" />
             </div>
             <div>
               <h1 className="text-base font-bold tracking-tight text-white leading-tight">
@@ -143,13 +143,19 @@ export const TechnicianQueuePage: React.FC = () => {
               <span>{t.switchLanguage}</span>
             </button>
 
-            {/* Office Portal Link */}
-            <Link
-              to="/"
-              className="hidden sm:inline-flex items-center space-x-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs px-2.5 py-2 rounded-lg border border-slate-700 transition"
+            {/* Logout Button */}
+            <button
+              type="button"
+              onClick={() => {
+                logout();
+                navigate('/login', { replace: true });
+              }}
+              className="inline-flex items-center space-x-1.5 bg-rose-950/70 hover:bg-rose-900 active:bg-rose-800 text-rose-200 border border-rose-800/80 px-3 py-2 rounded-lg text-xs font-bold transition-colors shadow-sm min-h-[40px] focus:outline-none focus:ring-2 focus:ring-rose-400"
+              title={lang === 'hi' ? 'लॉग आउट करें / Logout' : 'Logout'}
             >
-              <span>{t.switchOfficeView}</span>
-            </Link>
+              <LogOut className="w-4 h-4 text-rose-300" />
+              <span>{lang === 'hi' ? 'लॉग आउट' : 'Logout'}</span>
+            </button>
           </div>
         </div>
       </header>
@@ -402,17 +408,6 @@ export const TechnicianQueuePage: React.FC = () => {
             {t.officeWorkflowNotice}
           </p>
         </section>
-
-        {/* Return to Office / Home Link */}
-        <div className="text-center pt-2">
-          <Link
-            to="/"
-            className="inline-flex items-center space-x-1.5 text-xs font-bold text-slate-500 hover:text-blue-600 p-2"
-          >
-            <Layers className="w-4 h-4" />
-            <span>{lang === 'hi' ? 'वापस ऑफ़िस डैशबोर्ड पर जाएँ' : 'Switch to Office Dashboard'}</span>
-          </Link>
-        </div>
       </main>
     </div>
   );

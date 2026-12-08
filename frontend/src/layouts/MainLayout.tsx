@@ -5,7 +5,6 @@ import { useLanguage } from '../hooks/useLanguage';
 import { authService } from '../services/auth';
 import type { SystemHealth } from '../types';
 import { 
-  Wrench, 
   LayoutDashboard, 
   ClipboardList, 
   PlusCircle, 
@@ -92,8 +91,8 @@ export const MainLayout: React.FC = () => {
         {/* Brand Header */}
         <div className="h-16 flex items-center justify-between px-6 border-b border-slate-800 bg-slate-950/60">
           <div className="flex items-center">
-            <div className="w-8 h-8 bg-blue-600 rounded-md flex items-center justify-center text-white shadow-sm mr-3 flex-shrink-0">
-              <Wrench className="w-4 h-4" />
+            <div className="w-9 h-9 bg-white rounded-md flex items-center justify-center p-0.5 shadow-sm mr-3 flex-shrink-0 overflow-hidden">
+              <img src="/logo.png" alt="Shanta Marketing" className="w-full h-full object-contain" />
             </div>
             <div className="flex flex-col">
               <span className="text-base font-bold tracking-tight text-white leading-tight">ServiceTrack</span>

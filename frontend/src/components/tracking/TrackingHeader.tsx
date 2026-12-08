@@ -1,5 +1,5 @@
 import React from 'react';
-import { Wrench, Globe } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import type { TrackingLanguage, TrackingTranslations } from '../../services/trackingTranslations';
 
 interface TrackingHeaderProps {
@@ -17,8 +17,8 @@ export const TrackingHeader: React.FC<TrackingHeaderProps> = ({
       <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
         {/* Brand Logo & Name */}
         <div className="flex items-center space-x-2.5">
-          <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-sm flex-shrink-0">
-            <Wrench className="w-5 h-5" />
+          <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1 shadow-sm flex-shrink-0 overflow-hidden">
+            <img src="/logo.png" alt="Shanta Marketing" className="w-full h-full object-contain" />
           </div>
           <div>
             <h1 className="text-base font-black tracking-tight text-white leading-tight">
