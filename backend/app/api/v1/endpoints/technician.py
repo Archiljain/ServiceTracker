@@ -87,10 +87,10 @@ def get_technician_jobs(
     current_user: User = Depends(technician_only),
 ) -> Any:
     """
-    List jobs assigned strictly to the logged-in technician.
+    List jobs assigned to the logged-in technician or currently unassigned.
     
     Security:
-    - Never returns another technician's jobs or unassigned jobs.
+    - Never returns jobs assigned to another technician.
     - Deterministic sorting: newest first.
     - Excludes financial and payment details.
     """
@@ -98,7 +98,12 @@ def get_technician_jobs(
         db.query(ServiceRequest)
         .join(Customer, ServiceRequest.customer_id == Customer.id)
         .options(joinedload(ServiceRequest.customer))
-        .filter(ServiceRequest.assigned_technician_id == current_user.id)
+        .filter(
+            or_(
+                ServiceRequest.assigned_technician_id == current_user.id,
+                ServiceRequest.assigned_technician_id.is_(None),
+            )
+        )
     )
 
     if status:
@@ -165,7 +170,10 @@ def get_technician_job_detail(
         )
         .filter(
             ServiceRequest.id == service_request_id,
-            ServiceRequest.assigned_technician_id == current_user.id,
+            or_(
+                ServiceRequest.assigned_technician_id == current_user.id,
+                ServiceRequest.assigned_technician_id.is_(None),
+            ),
         )
         .first()
     )
@@ -222,12 +230,15 @@ def update_technician_work(
             detail="At least one valid field (notes, diagnosis, required parts, or status) must be provided.",
         )
 
-    # 3. Retrieve service request verifying ownership with row-level lock
+    # 3. Retrieve service request verifying ownership (or unassigned) with row-level lock
     service_request = (
         db.query(ServiceRequest)
         .filter(
             ServiceRequest.id == service_request_id,
-            ServiceRequest.assigned_technician_id == current_user.id,
+            or_(
+                ServiceRequest.assigned_technician_id == current_user.id,
+                ServiceRequest.assigned_technician_id.is_(None),
+            ),
         )
         .with_for_update(of=ServiceRequest)
         .options(
@@ -242,6 +253,10 @@ def update_technician_work(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Service job '{service_request_id}' not found.",
         )
+
+    # Auto-claim unassigned job for the technician performing the work update
+    if service_request.assigned_technician_id is None:
+        service_request.assigned_technician_id = current_user.id
 
     # 4. Handle Status Transitions
     if has_status and update_in.status != service_request.status:

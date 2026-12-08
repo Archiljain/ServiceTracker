@@ -88,9 +88,9 @@ def test_technician_cannot_see_other_technician_jobs(
 
 
 # ---------------------------------------------------------------------------
-# 3. Technician cannot access unassigned jobs in queue
+# 3. Technician can access unassigned jobs in queue
 # ---------------------------------------------------------------------------
-def test_technician_cannot_access_unassigned_jobs(
+def test_technician_can_access_unassigned_jobs(
     client, technician_token, tech_customer, admin_user, db_session
 ):
     unassigned_sr = ServiceRequest(
@@ -114,7 +114,7 @@ def test_technician_cannot_access_unassigned_jobs(
     )
     assert response.status_code == 200
     data = response.json()
-    assert all(j["id"] != str(unassigned_sr.id) for j in data)
+    assert any(j["id"] == str(unassigned_sr.id) for j in data)
 
 
 # ---------------------------------------------------------------------------
