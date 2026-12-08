@@ -20,10 +20,10 @@ export const LoginPage: React.FC = () => {
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated && user) {
-      if (from && from !== '/login') {
+      if (user.role === 'technician') {
+        navigate(from && from.startsWith('/technician') ? from : '/technician', { replace: true });
+      } else if (from && from !== '/login' && !from.startsWith('/technician')) {
         navigate(from, { replace: true });
-      } else if (user.role === 'technician') {
-        navigate('/technician', { replace: true });
       } else {
         navigate('/', { replace: true });
       }
@@ -37,10 +37,10 @@ export const LoginPage: React.FC = () => {
 
     try {
       const authenticatedUser = await login(email, password);
-      if (from && from !== '/login' && from !== '/') {
+      if (authenticatedUser.role === 'technician') {
+        navigate(from && from.startsWith('/technician') ? from : '/technician', { replace: true });
+      } else if (from && from !== '/login' && from !== '/' && !from.startsWith('/technician')) {
         navigate(from, { replace: true });
-      } else if (authenticatedUser.role === 'technician') {
-        navigate('/technician', { replace: true });
       } else {
         navigate('/', { replace: true });
       }

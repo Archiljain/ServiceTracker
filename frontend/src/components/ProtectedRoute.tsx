@@ -28,6 +28,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowe
   }
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
+    // If a technician opens the root URL (e.g. PWA start_url '/'), send them to /technician
+    if (location.pathname === '/' && user.role === 'technician') {
+      return <Navigate to="/technician" replace />;
+    }
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
         <div className="max-w-md w-full bg-white rounded-lg border border-slate-200 p-8 shadow-sm text-center">
