@@ -20,8 +20,6 @@ import {
   MessageCircle
 } from 'lucide-react';
 import { 
-  COMMON_MACHINE_CATEGORIES, 
-  COMMON_MACHINE_BRANDS, 
   STANDARD_ACCESSORIES, 
 } from '../services/mockIntakeData';
 import { customerService } from '../services/customer';
@@ -58,10 +56,8 @@ export const NewServiceRequestPage: React.FC = () => {
   const [customerType, setCustomerType] = useState<CustomerType>('business');
 
   // Section B: Machine Fields
-  const [machineCategory, setMachineCategory] = useState('');
-  const [machineBrand, setMachineBrand] = useState('');
-  const [customBrand, setCustomBrand] = useState('');
-  const [machineModel, setMachineModel] = useState('');
+  const [machineName, setMachineName] = useState('');
+  const [machineType, setMachineType] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
   const [conditionNotes, setConditionNotes] = useState('');
 
@@ -200,17 +196,12 @@ export const NewServiceRequestPage: React.FC = () => {
       errs.companyName = 'Company name is required for business customers.';
     }
 
-    if (!machineCategory) {
-      errs.machineCategory = 'Please select a machine category.';
+    if (!machineName.trim()) {
+      errs.machineName = 'Machine name is required.';
     }
 
-    const effectiveBrand = machineBrand === 'Other / Custom' ? customBrand.trim() : machineBrand;
-    if (!effectiveBrand) {
-      errs.machineBrand = 'Machine brand is required.';
-    }
-
-    if (!machineModel.trim()) {
-      errs.machineModel = 'Machine model name or number is required.';
+    if (!machineType.trim()) {
+      errs.machineType = 'Machine type is required.';
     }
 
     if (!reportedProblem.trim()) {
@@ -266,7 +257,6 @@ export const NewServiceRequestPage: React.FC = () => {
       }
 
       // Step 2: Combine accessories
-      const effectiveBrand = machineBrand === 'Other / Custom' ? customBrand.trim() : machineBrand.trim();
       const accessoriesString = selectedAccessories.length > 0 ? selectedAccessories.join(', ') : undefined;
       const combinedNotes = [conditionNotes.trim(), additionalNotes.trim()].filter(Boolean).join('\n') || undefined;
 
@@ -276,9 +266,9 @@ export const NewServiceRequestPage: React.FC = () => {
       // Step 3: Register Service Request with backend
       const result = await serviceRequestService.createServiceRequest({
         customer_id: customerId,
-        machine_brand: effectiveBrand,
-        machine_model: machineModel.trim(),
-        machine_category: machineCategory.trim(),
+        machine_brand: machineName.trim(),
+        machine_model: machineType.trim(),
+        machine_category: machineType.trim(),
         machine_serial_number: serialNumber.trim() || undefined,
         reported_problem: reportedProblem.trim(),
         accessories_received: accessoriesString,
@@ -293,8 +283,8 @@ export const NewServiceRequestPage: React.FC = () => {
         tracking_token: result.tracking_token,
         customer_name: fullName.trim(),
         customer_mobile: mobileNumber.trim(),
-        machine_brand: effectiveBrand,
-        machine_model: machineModel.trim(),
+        machine_brand: machineName.trim(),
+        machine_model: machineType.trim(),
         created_at: result.created_at,
       });
     } catch (err: any) {
@@ -345,10 +335,8 @@ export const NewServiceRequestPage: React.FC = () => {
     setEmail('');
     setCompanyName('');
     setCustomerType('business');
-    setMachineCategory('');
-    setMachineBrand('');
-    setCustomBrand('');
-    setMachineModel('');
+    setMachineName('');
+    setMachineType('');
     setSerialNumber('');
     setConditionNotes('');
     setReportedProblem('');
@@ -360,8 +348,6 @@ export const NewServiceRequestPage: React.FC = () => {
     setErrors({});
     setSubmitError(null);
   };
-
-  const effectiveBrandDisplay = machineBrand === 'Other / Custom' ? customBrand : machineBrand;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -723,86 +709,43 @@ export const NewServiceRequestPage: React.FC = () => {
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Category Dropdown */}
+                {/* Machine Name (free text) */}
                 <div>
-                  <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
-                    Equipment Category <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={machineCategory}
-                    onChange={(e) => setMachineCategory(e.target.value)}
-                    className={`mt-1.5 block w-full px-3 py-2 border rounded-md text-sm text-slate-900 bg-white focus:outline-none focus:ring-1 ${
-                      errors.machineCategory ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-600'
-                    }`}
-                  >
-                    <option value="">Select Category...</option>
-                    {COMMON_MACHINE_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.machineCategory && (
-                    <p className="text-xs text-red-600 mt-1">{errors.machineCategory}</p>
-                  )}
-                </div>
-
-                {/* Brand Dropdown */}
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
-                    Manufacturer / Brand <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    value={machineBrand}
-                    onChange={(e) => setMachineBrand(e.target.value)}
-                    className={`mt-1.5 block w-full px-3 py-2 border rounded-md text-sm text-slate-900 bg-white focus:outline-none focus:ring-1 ${
-                      errors.machineBrand ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-600'
-                    }`}
-                  >
-                    <option value="">Select Manufacturer...</option>
-                    {COMMON_MACHINE_BRANDS.map((brand) => (
-                      <option key={brand} value={brand}>
-                        {brand}
-                      </option>
-                    ))}
-                  </select>
-                  {errors.machineBrand && (
-                    <p className="text-xs text-red-600 mt-1">{errors.machineBrand}</p>
-                  )}
-                </div>
-
-                {/* Custom Brand input if 'Other' selected */}
-                {machineBrand === 'Other / Custom' && (
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
-                      Specify Manufacturer Name <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={customBrand}
-                      onChange={(e) => setCustomBrand(e.target.value)}
-                      placeholder="e.g. Ingersoll Rand Custom OEM"
-                      className="mt-1.5 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600"
-                    />
-                  </div>
-                )}
-
-                {/* Machine Model */}
-                <div>
-                  <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
-                    Model Number / Series <span className="text-red-500">*</span>
+                  <label htmlFor="machine-name" className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
+                    Machine Name <span className="text-red-500">*</span>
                   </label>
                   <input
+                    id="machine-name"
                     type="text"
-                    value={machineModel}
-                    onChange={(e) => setMachineModel(e.target.value)}
-                    placeholder="e.g. GA 37 VSD+"
+                    value={machineName}
+                    onChange={(e) => setMachineName(e.target.value)}
+                    placeholder="e.g. Juki DDL-8700-7"
                     className={`mt-1.5 block w-full px-3 py-2 border rounded-md text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 ${
-                      errors.machineModel ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-600'
+                      errors.machineName ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-600'
                     }`}
                   />
-                  {errors.machineModel && (
-                    <p className="text-xs text-red-600 mt-1">{errors.machineModel}</p>
+                  {errors.machineName && (
+                    <p className="text-xs text-red-600 mt-1">{errors.machineName}</p>
+                  )}
+                </div>
+
+                {/* Machine Type (free text) */}
+                <div>
+                  <label htmlFor="machine-type" className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
+                    Machine Type <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="machine-type"
+                    type="text"
+                    value={machineType}
+                    onChange={(e) => setMachineType(e.target.value)}
+                    placeholder="e.g. Lockstitch / Overlock / Buttonhole"
+                    className={`mt-1.5 block w-full px-3 py-2 border rounded-md text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 ${
+                      errors.machineType ? 'border-red-500 focus:ring-red-500' : 'border-slate-300 focus:ring-blue-600'
+                    }`}
+                  />
+                  {errors.machineType && (
+                    <p className="text-xs text-red-600 mt-1">{errors.machineType}</p>
                   )}
                 </div>
 
@@ -1112,14 +1055,14 @@ export const NewServiceRequestPage: React.FC = () => {
                 <div className="pt-2 border-t border-slate-100">
                   <span className="text-slate-400 font-medium">Equipment:</span>
                   <div className="font-semibold text-slate-900 mt-0.5">
-                    {effectiveBrandDisplay || machineModel ? (
-                      `${effectiveBrandDisplay || 'Brand'} ${machineModel || 'Model'}`
+                    {machineName.trim() ? (
+                      machineName.trim()
                     ) : (
                       <span className="text-slate-400 font-normal italic">Equipment details pending</span>
                     )}
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    {machineCategory || 'Category not selected'}
+                    {machineType.trim() || 'Type not entered'}
                   </div>
                   {serialNumber ? (
                     <div className="text-[11px] text-slate-600 font-mono mt-0.5">
