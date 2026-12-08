@@ -213,57 +213,90 @@ export const TechnicianJobDetailPage: React.FC = () => {
     }
   }, [job, t]);
 
-  // Simplified 4-state transition options: Diagnosis, Repairing, Ready for Delivery, Delivered
+  // Step-by-step status options in Step 2:
+  // 1) received -> Diagnosis
+  // 2) diagnosing -> Repairing
+  // 3) repairing (or approved/waiting_parts/testing) -> Ready for Delivery OR Repairing Remaining
+  // 4) ready_for_delivery -> Delivered
   const transitionOptions = useMemo(() => {
     if (!job) return [];
     const list: Array<{ value: ServiceRequestStatus | 'keep'; label: string; icon: any }> = [];
 
-    if (job.status === 'estimated') {
-      list.push({
-        value: 'keep',
-        label:
-          lang === 'hi'
-            ? 'ग्राहक स्वीकृति की प्रतीक्षा (केवल नोट्स/पार्ट्स जोड़ें)'
-            : 'Awaiting Customer Approval (Add Notes/Parts Only)',
-        icon: FileText,
-      });
-      return list;
-    }
+    switch (job.status) {
+      case 'received':
+        list.push({
+          value: 'diagnosing',
+          label: lang === 'hi' ? 'जाँच शुरू करें (Diagnosis)' : 'Diagnosis',
+          icon: Clock,
+        });
+        list.push({
+          value: 'keep',
+          label: lang === 'hi' ? 'स्थिति न बदलें (केवल नोट्स/पार्ट्स जोड़ें)' : 'Keep Status (Add Notes/Parts Only)',
+          icon: FileText,
+        });
+        break;
 
-    if (job.status !== 'diagnosing' && job.status !== 'ready_for_delivery') {
-      list.push({
-        value: 'diagnosing',
-        label: lang === 'hi' ? 'जाँच (Diagnosis)' : 'Diagnosis',
-        icon: Clock,
-      });
-    }
-    if (job.status !== 'repairing') {
-      list.push({
-        value: 'repairing',
-        label: lang === 'hi' ? 'मरम्मत (Repairing)' : 'Repairing',
-        icon: Wrench,
-      });
-    }
-    if (job.status !== 'ready_for_delivery') {
-      list.push({
-        value: 'ready_for_delivery',
-        label: lang === 'hi' ? 'डिलीवरी के लिए तैयार (Ready for Delivery)' : 'Ready for Delivery',
-        icon: Package,
-      });
-    }
-    if (job.status !== 'delivered') {
-      list.push({
-        value: 'delivered',
-        label: lang === 'hi' ? 'डिलीवर हो गई (Delivered)' : 'Delivered',
-        icon: CheckCircle2,
-      });
-    }
+      case 'diagnosing':
+        list.push({
+          value: 'repairing',
+          label: lang === 'hi' ? 'मरम्मत शुरू करें (Repairing)' : 'Repairing',
+          icon: Wrench,
+        });
+        list.push({
+          value: 'keep',
+          label: lang === 'hi' ? 'जाँच जारी रखें (केवल नोट्स/पार्ट्स जोड़ें)' : 'Keep Diagnosing (Add Notes/Parts Only)',
+          icon: FileText,
+        });
+        break;
 
-    list.push({
-      value: 'keep',
-      label: lang === 'hi' ? 'स्थिति न बदलें (केवल नोट्स/पार्ट्स जोड़ें)' : 'Keep Status (Add Notes/Parts Only)',
-      icon: FileText,
-    });
+      case 'estimated':
+        list.push({
+          value: 'keep',
+          label:
+            lang === 'hi'
+              ? 'ग्राहक स्वीकृति की प्रतीक्षा (केवल नोट्स/पार्ट्स जोड़ें)'
+              : 'Awaiting Customer Approval (Add Notes/Parts Only)',
+          icon: FileText,
+        });
+        break;
+
+      case 'approved':
+      case 'waiting_parts':
+      case 'testing':
+      case 'repairing':
+        list.push({
+          value: 'ready_for_delivery',
+          label: lang === 'hi' ? 'डिलीवरी के लिए तैयार (Ready for Delivery)' : 'Ready for Delivery',
+          icon: Package,
+        });
+        list.push({
+          value: job.status === 'repairing' ? 'keep' : 'repairing',
+          label: lang === 'hi' ? 'मरम्मत बाकी है (Repairing Remaining)' : 'Repairing Remaining',
+          icon: Wrench,
+        });
+        break;
+
+      case 'ready_for_delivery':
+        list.push({
+          value: 'delivered',
+          label: lang === 'hi' ? 'डिलीवर हो गई (Delivered)' : 'Delivered',
+          icon: CheckCircle2,
+        });
+        list.push({
+          value: 'keep',
+          label: lang === 'hi' ? 'स्थिति न बदलें (केवल नोट्स/पार्ट्स जोड़ें)' : 'Keep Status (Add Notes/Parts Only)',
+          icon: FileText,
+        });
+        break;
+
+      default:
+        list.push({
+          value: 'keep',
+          label: lang === 'hi' ? 'काम पूरा या बंद हो चुका है' : 'Job is finished or closed',
+          icon: CheckCircle2,
+        });
+        break;
+    }
 
     return list;
   }, [job, lang]);

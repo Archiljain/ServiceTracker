@@ -45,7 +45,7 @@ test.describe('Sprint 3C.4D — Defect 1: Technician Status Transitions', () => 
     );
   });
 
-  test('Approved job displays simplified repair & delivery options and submits structured parts', async ({ page }) => {
+  test('Approved job displays Ready for Delivery & Repairing Remaining options and submits repairing', async ({ page }) => {
     let submittedPayload: any = null;
     await page.route('**/api/**/technician/jobs/job-123', (route) =>
       route.fulfill({
@@ -67,11 +67,10 @@ test.describe('Sprint 3C.4D — Defect 1: Technician Status Transitions', () => 
     await page.goto('/technician/jobs/job-123', { waitUntil: 'networkidle' });
 
     await page.locator('header button').filter({ hasText: /^हिंदी$/ }).click();
-    await expect(page.getByRole('button', { name: /^Repairing$/i })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Ready for Delivery$/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Delivered$/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Repairing Remaining$/i })).toBeVisible();
 
-    await page.getByRole('button', { name: /^Repairing$/i }).click();
+    await page.getByRole('button', { name: /^Repairing Remaining$/i }).click();
     await page.locator('#work-notes').fill('Installing approved rotary hook');
     await page.getByPlaceholder(/e\.g\. Rotary Hook/i).fill('Rotary Hook');
     await page.locator('input[type="number"]').fill('2');
@@ -99,11 +98,12 @@ test.describe('Sprint 3C.4D — Defect 1: Technician Status Transitions', () => 
     await expect(page.getByRole('button', { name: /^Repairing$/i })).toHaveCount(0);
   });
 
-  test('Simplified 4 states (Diagnosis, Repairing, Ready for Delivery, Delivered) are available', async ({ page }) => {
+  test('Step-by-step progression (received -> Diagnosis, diagnosing -> Repairing, repairing -> Ready for Delivery / Repairing Remaining, ready_for_delivery -> Delivered)', async ({ page }) => {
     const expectedByStatus: Array<[string, RegExp]> = [
       ['received', /^Diagnosis$/i],
       ['diagnosing', /^Repairing$/i],
       ['repairing', /^Ready for Delivery$/i],
+      ['repairing', /^Repairing Remaining$/i],
       ['ready_for_delivery', /^Delivered$/i],
     ];
 
