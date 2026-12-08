@@ -91,7 +91,7 @@ def test_technician_cannot_see_other_technician_jobs(
 # 3. Technician can access unassigned jobs in queue
 # ---------------------------------------------------------------------------
 def test_technician_can_access_unassigned_jobs(
-    client, technician_token, tech_customer, admin_user, db_session
+    client, technician_token, other_technician_token, tech_customer, admin_user, db_session
 ):
     unassigned_sr = ServiceRequest(
         service_number="SR-2026-1002",
@@ -114,7 +114,38 @@ def test_technician_can_access_unassigned_jobs(
     )
     assert response.status_code == 200
     data = response.json()
-    assert any(j["id"] == str(unassigned_sr.id) for j in data)
+    matched = [j for j in data if j["id"] == str(unassigned_sr.id)]
+    assert len(matched) == 1
+    assert matched[0]["is_assigned_to_me"] is False
+
+    # Cannot view details before claiming
+    detail_before = client.get(
+        f"/api/v1/technician/jobs/{unassigned_sr.id}",
+        headers={"Authorization": f"Bearer {technician_token}"},
+    )
+    assert detail_before.status_code == 404
+
+    # Claim ("Take Job") assigns it to the technician
+    claim_res = client.post(
+        f"/api/v1/technician/jobs/{unassigned_sr.id}/claim",
+        headers={"Authorization": f"Bearer {technician_token}"},
+    )
+    assert claim_res.status_code == 200
+    assert claim_res.json()["is_assigned_to_me"] is True
+
+    # Now technician can view details
+    detail_after = client.get(
+        f"/api/v1/technician/jobs/{unassigned_sr.id}",
+        headers={"Authorization": f"Bearer {technician_token}"},
+    )
+    assert detail_after.status_code == 200
+
+    # Another technician cannot claim an already-taken job
+    other_claim = client.post(
+        f"/api/v1/technician/jobs/{unassigned_sr.id}/claim",
+        headers={"Authorization": f"Bearer {other_technician_token}"},
+    )
+    assert other_claim.status_code == 409
 
 
 # ---------------------------------------------------------------------------

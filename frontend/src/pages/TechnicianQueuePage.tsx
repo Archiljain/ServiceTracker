@@ -37,6 +37,7 @@ export const TechnicianQueuePage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'today' | 'completed'>('today');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [claimingJobId, setClaimingJobId] = useState<string | null>(null);
 
   // Fetch jobs assigned to the authenticated technician
   const loadJobs = useCallback(async (isRefresh = false) => {
@@ -65,6 +66,27 @@ export const TechnicianQueuePage: React.FC = () => {
       setRefreshing(false);
     }
   }, [searchQuery, lang]);
+
+  const handleTakeJob = async (jobId: string) => {
+    setClaimingJobId(jobId);
+    setError(null);
+    try {
+      await technicianService.claimTechnicianJob(jobId);
+      navigate(`/technician/jobs/${jobId}`);
+    } catch (err: any) {
+      const msg =
+        err?.status === 409
+          ? lang === 'hi'
+            ? 'यह काम किसी और तकनीशियन ने ले लिया है।'
+            : 'This job has already been taken by another technician.'
+          : err?.message ||
+            (lang === 'hi' ? 'काम लेने में त्रुटि हुई।' : 'Unable to take this job.');
+      setError(msg);
+      loadJobs(true);
+    } finally {
+      setClaimingJobId(null);
+    }
+  };
 
   useEffect(() => {
     loadJobs();
@@ -323,6 +345,11 @@ export const TechnicianQueuePage: React.FC = () => {
                       </div>
 
                       <div className="flex items-center space-x-2">
+                        {job.is_assigned_to_me === false && (
+                          <span className="inline-flex items-center text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">
+                            {lang === 'hi' ? 'नया काम (असाइन नहीं)' : 'Unassigned'}
+                          </span>
+                        )}
                         {isHighPriority && (
                           <span className="inline-flex items-center space-x-1 text-xs font-black text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
                             <Flame className="w-3.5 h-3.5 text-rose-600" />
@@ -384,15 +411,36 @@ export const TechnicianQueuePage: React.FC = () => {
 
                     {/* Single Big Action Button (min 48px height for thumbs) */}
                     <div className="pt-2">
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/technician/jobs/${job.id}`)}
-                        className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-bold text-base flex items-center justify-center space-x-2 shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-blue-300"
-                      >
-                        <Wrench className="w-5 h-5" />
-                        <span>{t.viewJobButton}</span>
-                        <ArrowRight className="w-5 h-5" />
-                      </button>
+                      {job.is_assigned_to_me === false ? (
+                        <button
+                          type="button"
+                          disabled={claimingJobId === job.id}
+                          onClick={() => handleTakeJob(job.id)}
+                          className="w-full min-h-[48px] bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-60 text-white rounded-xl font-bold text-base flex items-center justify-center space-x-2 shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-emerald-300"
+                        >
+                          <CheckCircle2 className="w-5 h-5" />
+                          <span>
+                            {claimingJobId === job.id
+                              ? lang === 'hi'
+                                ? 'काम असाइन हो रहा है...'
+                                : 'Taking Job...'
+                              : lang === 'hi'
+                                ? 'काम लें (Take Job)'
+                                : 'Take Job'}
+                          </span>
+                          <ArrowRight className="w-5 h-5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/technician/jobs/${job.id}`)}
+                          className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-bold text-base flex items-center justify-center space-x-2 shadow-sm transition-all focus:outline-none focus:ring-4 focus:ring-blue-300"
+                        >
+                          <Wrench className="w-5 h-5" />
+                          <span>{t.viewJobButton}</span>
+                          <ArrowRight className="w-5 h-5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

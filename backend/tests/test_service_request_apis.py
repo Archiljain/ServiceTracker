@@ -76,9 +76,10 @@ def test_service_request_registration_success(client, office_token, seed_custome
     assert response.status_code == 201
     data = response.json()
 
-    # 1. Service ID
+    # 1. Service ID (SRV-YYYY-MM-NNNN)
+    import re
     assert "service_number" in data
-    assert data["service_number"].startswith("SR-")
+    assert re.match(r"^SRV-\d{4}-\d{2}-\d{4}$", data["service_number"])
 
     # 2. Tracking token returned once, raw token format
     assert "tracking_token" in data
@@ -129,9 +130,9 @@ def test_unique_service_id_generation(client, office_token, seed_customer):
 
     assert len(ids) == len(set(ids)), "Service IDs must be completely unique"
     # Verify format and increment
-    current_year = datetime.now(timezone.utc).year
+    now = datetime.now(timezone.utc)
     for sid in ids:
-        assert sid.startswith(f"SR-{current_year}-")
+        assert sid.startswith(f"SRV-{now.year}-{now.month:02d}-")
 
 
 def test_tracking_token_generation_and_hashing(client, office_token, seed_customer, db_session):

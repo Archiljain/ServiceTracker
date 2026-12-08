@@ -49,6 +49,16 @@ export const technicianService = {
   },
 
   /**
+   * Claim an unassigned job for the authenticated technician ("Take Job").
+   * Endpoint: POST /api/v1/technician/jobs/{id}/claim
+   */
+  async claimTechnicianJob(id: string): Promise<TechnicianJobItem> {
+    return apiRequest<TechnicianJobItem>(`/api/v1/technician/jobs/${id}/claim`, {
+      method: 'POST',
+    });
+  },
+
+  /**
    * Update diagnosis notes, work notes, required parts, and repair status.
    * Endpoint: PATCH /api/v1/technician/jobs/{id}/work-update
    */

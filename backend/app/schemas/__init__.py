@@ -284,6 +284,7 @@ class TechnicianJobItemResponse(BaseModel):
     machine_serial_number: Optional[str] = None
     urgency: ServiceRequestUrgency
     status: ServiceRequestStatus
+    is_assigned_to_me: bool = True
     created_at: datetime
     updated_at: datetime
 

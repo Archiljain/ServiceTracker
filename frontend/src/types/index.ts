@@ -307,6 +307,7 @@ export interface TechnicianJobItem {
   machine_serial_number?: string | null;
   urgency: ServiceRequestUrgency;
   status: ServiceRequestStatus;
+  is_assigned_to_me?: boolean;
   created_at: string;
   updated_at: string;
 }

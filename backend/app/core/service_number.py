@@ -5,9 +5,13 @@ from sqlalchemy.orm import Session
 from app.models import ServiceIdSequence, ServiceRequest
 
 
-def generate_service_number(db: Session, year: Optional[int] = None) -> str:
+def generate_service_number(
+    db: Session,
+    year: Optional[int] = None,
+    month: Optional[int] = None,
+) -> str:
     """
-    Concurrency-safe generation of unique Service IDs in the format SR-YYYY-NNNN.
+    Concurrency-safe generation of unique Service IDs in the format SRV-YYYY-MM-NNNN.
     
     Guarantees:
     - Concurrency-safe: Uses SELECT ... FOR UPDATE row-level locking on service_id_sequences.
@@ -15,7 +19,9 @@ def generate_service_number(db: Session, year: Optional[int] = None) -> str:
       it inspects existing service_number values for that year to start after the highest existing sequence.
     - Zero gaps from rollback when called within the intake transaction right before commit.
     """
-    target_year = year or datetime.now(timezone.utc).year
+    now = datetime.now(timezone.utc)
+    target_year = year or now.year
+    target_month = month or now.month
 
     # 1. Acquire row-level lock on the sequence record for the given year
     seq_record = (
@@ -29,11 +35,14 @@ def generate_service_number(db: Session, year: Optional[int] = None) -> str:
         # Initialize sequence for this year, checking any existing records in service_requests
         existing_numbers = (
             db.query(ServiceRequest.service_number)
-            .filter(ServiceRequest.service_number.like(f"SR-{target_year}-%"))
+            .filter(
+                (ServiceRequest.service_number.like(f"SRV-{target_year}-%"))
+                | (ServiceRequest.service_number.like(f"SR-{target_year}-%"))
+            )
             .all()
         )
         max_existing_seq = 0
-        pattern = re.compile(rf"^SR-{target_year}-(\d+)$")
+        pattern = re.compile(rf"^SRV?-{target_year}-(?:\d{{2}}-)?(\d+)$")
         for (num_str,) in existing_numbers:
             match = pattern.match(num_str)
             if match:
@@ -50,4 +59,4 @@ def generate_service_number(db: Session, year: Optional[int] = None) -> str:
         db.flush()
         next_val = seq_record.last_seq
 
-    return f"SR-{target_year}-{next_val:04d}"
+    return f"SRV-{target_year}-{target_month:02d}-{next_val:04d}"

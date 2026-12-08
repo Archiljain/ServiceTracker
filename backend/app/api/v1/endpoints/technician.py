@@ -14,6 +14,7 @@ from app.models import (
     ServiceRequestStatus,
     ServiceRequestUrgency,
     ServiceStatusHistory,
+    TechnicianAssignment,
     User,
     UserRole,
 )
@@ -138,11 +139,80 @@ def get_technician_jobs(
             machine_serial_number=sr.machine_serial_number,
             urgency=sr.urgency,
             status=sr.status,
+            is_assigned_to_me=(sr.assigned_technician_id == current_user.id),
             created_at=sr.created_at,
             updated_at=sr.updated_at,
         )
         for sr in records
     ]
+
+
+@router.post(
+    "/jobs/{service_request_id}/claim",
+    response_model=TechnicianJobItemResponse,
+    summary="Claim an unassigned job for the authenticated technician",
+    description="Atomically assigns an unassigned service request to the authenticated technician so no other technician can take it.",
+)
+def claim_technician_job(
+    service_request_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(technician_only),
+) -> Any:
+    """
+    Claim an unassigned service request for the logged-in technician.
+    Returns 409 Conflict if another technician has already claimed or been assigned the job.
+    """
+    service_request = (
+        db.query(ServiceRequest)
+        .options(joinedload(ServiceRequest.customer))
+        .filter(ServiceRequest.id == service_request_id)
+        .with_for_update(of=ServiceRequest)
+        .first()
+    )
+
+    if not service_request:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Service job '{service_request_id}' not found.",
+        )
+
+    if service_request.assigned_technician_id is not None:
+        if service_request.assigned_technician_id != current_user.id:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This job has already been taken by another technician.",
+            )
+    else:
+        now = datetime.now(timezone.utc)
+        service_request.assigned_technician_id = current_user.id
+        service_request.updated_at = now
+        db.add(
+            TechnicianAssignment(
+                service_request_id=service_request.id,
+                technician_id=current_user.id,
+                assigned_by_user_id=current_user.id,
+                reassignment_reason="Claimed by technician from queue",
+                assigned_at=now,
+            )
+        )
+        db.commit()
+        db.refresh(service_request)
+
+    return TechnicianJobItemResponse(
+        id=service_request.id,
+        service_number=service_request.service_number,
+        customer_name=service_request.customer.full_name if service_request.customer else "Unknown Customer",
+        machine_brand=service_request.machine_brand,
+        machine_model=service_request.machine_model,
+        machine_category=service_request.machine_category,
+        reported_problem=service_request.reported_problem,
+        machine_serial_number=service_request.machine_serial_number,
+        urgency=service_request.urgency,
+        status=service_request.status,
+        is_assigned_to_me=True,
+        created_at=service_request.created_at,
+        updated_at=service_request.updated_at,
+    )
 
 
 @router.get(
@@ -170,10 +240,7 @@ def get_technician_job_detail(
         )
         .filter(
             ServiceRequest.id == service_request_id,
-            or_(
-                ServiceRequest.assigned_technician_id == current_user.id,
-                ServiceRequest.assigned_technician_id.is_(None),
-            ),
+            ServiceRequest.assigned_technician_id == current_user.id,
         )
         .first()
     )
@@ -230,15 +297,12 @@ def update_technician_work(
             detail="At least one valid field (notes, diagnosis, required parts, or status) must be provided.",
         )
 
-    # 3. Retrieve service request verifying ownership (or unassigned) with row-level lock
+    # 3. Retrieve service request verifying strict ownership with row-level lock
     service_request = (
         db.query(ServiceRequest)
         .filter(
             ServiceRequest.id == service_request_id,
-            or_(
-                ServiceRequest.assigned_technician_id == current_user.id,
-                ServiceRequest.assigned_technician_id.is_(None),
-            ),
+            ServiceRequest.assigned_technician_id == current_user.id,
         )
         .with_for_update(of=ServiceRequest)
         .options(
@@ -253,10 +317,6 @@ def update_technician_work(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Service job '{service_request_id}' not found.",
         )
-
-    # Auto-claim unassigned job for the technician performing the work update
-    if service_request.assigned_technician_id is None:
-        service_request.assigned_technician_id = current_user.id
 
     # 4. Handle Status Transitions
     if has_status and update_in.status != service_request.status:
