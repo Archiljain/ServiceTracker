@@ -45,7 +45,7 @@ test.describe('Sprint 3C.4D — Defect 1: Technician Status Transitions', () => 
     );
   });
 
-  test('Approved job displays Ready for Delivery & Repairing Remaining options and submits repairing', async ({ page }) => {
+  test('Approved job displays 1-click Start Repair and submits repairing without notes', async ({ page }) => {
     let submittedPayload: any = null;
     await page.route('**/api/**/technician/jobs/job-123', (route) =>
       route.fulfill({
@@ -67,60 +67,74 @@ test.describe('Sprint 3C.4D — Defect 1: Technician Status Transitions', () => 
     await page.goto('/technician/jobs/job-123', { waitUntil: 'networkidle' });
 
     await page.locator('header button').filter({ hasText: /^हिंदी$/ }).click();
-    await expect(page.getByRole('button', { name: /^Ready for Delivery$/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Repairing Remaining$/i })).toBeVisible();
-
-    await page.getByRole('button', { name: /^Repairing Remaining$/i }).click();
-    await page.locator('#work-notes').fill('Installing approved rotary hook');
-    await page.getByPlaceholder(/e\.g\. Rotary Hook/i).fill('Rotary Hook');
-    await page.locator('input[type="number"]').fill('2');
-    await page.getByRole('button', { name: /Submit Work Details/i }).click();
-    await page.getByRole('button', { name: /Yes, Submit Info/i }).click();
+    await expect(page.getByRole('button', { name: /^Start Repair$/i })).toBeVisible();
+    await page.getByRole('button', { name: /^Start Repair$/i }).click();
 
     await expect(page.getByText(/Work information submitted successfully/i)).toBeVisible();
     expect(submittedPayload?.status).toBe('repairing');
-    expect(submittedPayload?.required_parts).toEqual([{ part_name: 'Rotary Hook', qty: 2 }]);
   });
 
-  test('Estimated (pending/rejected) job does not offer repair actions', async ({ page }) => {
+  test('Estimated (pending/rejected) job waits for office & customer approval', async ({ page }) => {
     await page.route('**/api/**/technician/jobs/job-123', (route) =>
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(makeTechJob({ status: 'estimated' })),
+        body: JSON.stringify(makeTechJob({ status: 'estimated', estimated_cost: 1500 })),
       })
     );
 
     await page.goto('/technician/jobs/job-123', { waitUntil: 'networkidle' });
     await page.locator('header button').filter({ hasText: /^हिंदी$/ }).click();
 
-    await expect(page.getByRole('button', { name: /Awaiting Customer Approval/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Repairing$/i })).toHaveCount(0);
+    await expect(page.getByText(/Waiting for Office & Customer Approval/i)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Start Repair$/i })).toHaveCount(0);
   });
 
-  test('Step-by-step progression (received -> Diagnosis, diagnosing -> Repairing, repairing -> Ready for Delivery / Repairing Remaining, ready_for_delivery -> Delivered)', async ({ page }) => {
-    const expectedByStatus: Array<[string, RegExp]> = [
-      ['received', /^Diagnosis$/i],
-      ['diagnosing', /^Repairing$/i],
-      ['repairing', /^Ready for Delivery$/i],
-      ['repairing', /^Repairing Remaining$/i],
-      ['ready_for_delivery', /^Delivered$/i],
-    ];
+  test('Diagnosis -> Estimate and Repairing -> Completed 1-click flow works cleanly', async ({ page }) => {
+    let diagPayload: any = null;
+    await page.route('**/api/**/technician/jobs/job-123', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(makeTechJob({ status: 'received' })),
+      })
+    );
+    await page.route('**/api/**/technician/jobs/job-123/diagnosis-estimate', async (route) => {
+      diagPayload = route.request().postDataJSON();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(makeTechJob({ status: 'estimated', estimated_cost: 1500 })),
+      });
+    });
 
-    for (const [status, expectedBtn] of expectedByStatus) {
-      await page.unroute('**/api/**/technician/jobs/job-123');
-      await page.route('**/api/**/technician/jobs/job-123', (route) =>
-        route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: JSON.stringify(makeTechJob({ status, estimate_approval_status: 'pending' })),
-        })
-      );
-      await page.goto('/technician/jobs/job-123', { waitUntil: 'networkidle' });
-      const hiToggle = page.locator('header button').filter({ hasText: /^हिंदी$/ });
-      if (await hiToggle.isVisible().catch(() => false)) await hiToggle.click();
-      await expect(page.getByRole('button', { name: expectedBtn })).toBeVisible();
-    }
+    await page.goto('/technician/jobs/job-123', { waitUntil: 'networkidle' });
+    await page.locator('header button').filter({ hasText: /^हिंदी$/ }).click();
+
+    await page.locator('#diag-notes').fill('Rotary hook worn');
+    await page.getByPlaceholder('e.g. Rotary Hook, Bearing').fill('Rotary Hook');
+    await page.locator('input[type="number"]').first().fill('2');
+    await page.locator('#estimate-amount').fill('1500');
+    await page.getByRole('button', { name: /Submit Diagnosis & Estimate/i }).click();
+
+    expect(diagPayload?.diagnosis_notes).toBe('Rotary hook worn');
+    expect(diagPayload?.required_parts).toEqual([{ part_name: 'Rotary Hook', qty: 2 }]);
+    expect(diagPayload?.estimated_cost).toBe(1500);
+    await expect(page.getByText(/Waiting for Office & Customer Approval/i)).toBeVisible();
+
+    // Repairing -> 1-click Completed
+    await page.unroute('**/api/**/technician/jobs/job-123');
+    await page.route('**/api/**/technician/jobs/job-123', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(makeTechJob({ status: 'repairing' })),
+      })
+    );
+    await page.goto('/technician/jobs/job-123', { waitUntil: 'networkidle' });
+    const hiToggle = page.locator('header button').filter({ hasText: /^हिंदी$/ });
+    if (await hiToggle.isVisible().catch(() => false)) await hiToggle.click();
+    await expect(page.getByRole('button', { name: /^Completed$/i })).toBeVisible();
   });
 });
 

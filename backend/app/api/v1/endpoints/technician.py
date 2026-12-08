@@ -19,6 +19,7 @@ from app.models import (
     UserRole,
 )
 from app.schemas import (
+    TechnicianDiagnosisEstimateRequest,
     TechnicianJobDetailResponse,
     TechnicianJobItemResponse,
     TechnicianWorkUpdateRequest,
@@ -174,6 +175,31 @@ def claim_technician_job(
                 detail="This job has already been taken by another technician.",
             )
     else:
+        # Enforce one-technician, one-ongoing-job rule
+        active_statuses = {
+            ServiceRequestStatus.RECEIVED,
+            ServiceRequestStatus.DIAGNOSING,
+            ServiceRequestStatus.ESTIMATED,
+            ServiceRequestStatus.APPROVED,
+            ServiceRequestStatus.REPAIRING,
+            ServiceRequestStatus.WAITING_PARTS,
+            ServiceRequestStatus.TESTING,
+        }
+        existing_ongoing = (
+            db.query(ServiceRequest)
+            .filter(
+                ServiceRequest.assigned_technician_id == current_user.id,
+                ServiceRequest.status.in_(active_statuses),
+                ServiceRequest.id != service_request.id,
+            )
+            .first()
+        )
+        if existing_ongoing:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"You already have an ongoing job ({existing_ongoing.service_number}). Complete it before taking a new job.",
+            )
+
         now = datetime.now(timezone.utc)
         service_request.assigned_technician_id = current_user.id
         service_request.updated_at = now
@@ -241,6 +267,81 @@ def get_technician_job_detail(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Service job '{service_request_id}' not found.",
         )
+
+    return service_request
+
+
+@router.post(
+    "/jobs/{service_request_id}/diagnosis-estimate",
+    response_model=TechnicianJobDetailResponse,
+    summary="Submit technician diagnosis, parts, and estimate amount",
+    description="Submits diagnosis findings, required parts, and estimated repair cost, moving the job to 'estimated' for office confirmation.",
+)
+def submit_technician_diagnosis_estimate(
+    service_request_id: uuid.UUID,
+    payload: TechnicianDiagnosisEstimateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(technician_only),
+) -> Any:
+    service_request = (
+        db.query(ServiceRequest)
+        .filter(
+            ServiceRequest.id == service_request_id,
+            ServiceRequest.assigned_technician_id == current_user.id,
+        )
+        .with_for_update(of=ServiceRequest)
+        .options(
+            joinedload(ServiceRequest.customer),
+            selectinload(ServiceRequest.status_history).joinedload(ServiceStatusHistory.changed_by_user),
+        )
+        .first()
+    )
+
+    if not service_request:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Service job '{service_request_id}' not found.",
+        )
+
+    if service_request.status not in {ServiceRequestStatus.RECEIVED, ServiceRequestStatus.DIAGNOSING}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Diagnosis estimate can only be submitted when job is received or diagnosing (current: {service_request.status.value}).",
+        )
+
+    old_status = service_request.status
+    now = datetime.now(timezone.utc)
+    diag_note = f"[Diagnosis] {payload.diagnosis_notes.strip()}"
+
+    service_request.status = ServiceRequestStatus.ESTIMATED
+    service_request.estimated_cost = payload.estimated_cost
+    service_request.estimate_approval_status = EstimateApprovalStatus.PENDING
+    service_request.technician_notes = diag_note
+    if payload.required_parts is not None:
+        service_request.required_parts = payload.required_parts
+    service_request.updated_at = now
+
+    db.add(
+        ServiceStatusHistory(
+            service_request_id=service_request.id,
+            from_status=old_status,
+            to_status=ServiceRequestStatus.ESTIMATED,
+            changed_by_user_id=current_user.id,
+            internal_notes=f"{diag_note} | Estimate: ₹{payload.estimated_cost}",
+            customer_visible_notes=None,
+            created_at=now,
+        )
+    )
+
+    try:
+        db.commit()
+        db.refresh(service_request)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save diagnosis and estimate.",
+        ) from exc
 
     return service_request
 
@@ -393,6 +494,81 @@ def update_technician_work(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to commit technician work update.",
+        ) from exc
+
+    return service_request
+
+
+@router.post(
+    "/jobs/{service_request_id}/diagnosis-estimate",
+    response_model=TechnicianJobDetailResponse,
+    summary="Submit technician diagnosis, parts, and estimate amount",
+    description="Submits diagnosis findings, required parts, and estimated repair cost, moving the job to 'estimated' for office confirmation.",
+)
+def submit_technician_diagnosis_estimate(
+    service_request_id: uuid.UUID,
+    payload: TechnicianDiagnosisEstimateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(technician_only),
+) -> Any:
+    service_request = (
+        db.query(ServiceRequest)
+        .filter(
+            ServiceRequest.id == service_request_id,
+            ServiceRequest.assigned_technician_id == current_user.id,
+        )
+        .with_for_update(of=ServiceRequest)
+        .options(
+            joinedload(ServiceRequest.customer),
+            selectinload(ServiceRequest.status_history).joinedload(ServiceStatusHistory.changed_by_user),
+        )
+        .first()
+    )
+
+    if not service_request:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Service job '{service_request_id}' not found.",
+        )
+
+    if service_request.status not in {ServiceRequestStatus.RECEIVED, ServiceRequestStatus.DIAGNOSING}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Diagnosis estimate can only be submitted when job is received or diagnosing (current: {service_request.status.value}).",
+        )
+
+    old_status = service_request.status
+    now = datetime.now(timezone.utc)
+    diag_note = f"[Diagnosis] {payload.diagnosis_notes.strip()}"
+
+    service_request.status = ServiceRequestStatus.ESTIMATED
+    service_request.estimated_cost = payload.estimated_cost
+    service_request.estimate_approval_status = EstimateApprovalStatus.PENDING
+    service_request.technician_notes = diag_note
+    if payload.required_parts is not None:
+        service_request.required_parts = payload.required_parts
+    service_request.updated_at = now
+
+    db.add(
+        ServiceStatusHistory(
+            service_request_id=service_request.id,
+            from_status=old_status,
+            to_status=ServiceRequestStatus.ESTIMATED,
+            changed_by_user_id=current_user.id,
+            internal_notes=f"{diag_note} | Estimate: ₹{payload.estimated_cost}",
+            customer_visible_notes=None,
+            created_at=now,
+        )
+    )
+
+    try:
+        db.commit()
+        db.refresh(service_request)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to save diagnosis and estimate.",
         ) from exc
 
     return service_request

@@ -327,6 +327,8 @@ export interface TechnicianJobDetail {
   status: ServiceRequestStatus;
   technician_notes?: string | null;
   required_parts?: any;
+  estimated_cost?: number | string | null;
+  estimate_approval_status?: string | null;
   customer_progress_update?: string | null;
   status_history: ServiceStatusHistoryEntry[];
   created_at: string;

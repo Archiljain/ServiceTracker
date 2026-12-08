@@ -59,6 +59,27 @@ export const technicianService = {
   },
 
   /**
+   * Submit diagnosis findings, required parts, and estimated repair cost.
+   * Endpoint: POST /api/v1/technician/jobs/{id}/diagnosis-estimate
+   */
+  async submitDiagnosisEstimate(
+    id: string,
+    payload: {
+      diagnosis_notes: string;
+      required_parts?: Array<{ part_name: string; qty: number }> | null;
+      estimated_cost: number;
+    }
+  ): Promise<TechnicianJobDetail> {
+    return apiRequest<TechnicianJobDetail>(
+      `/api/v1/technician/jobs/${id}/diagnosis-estimate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  /**
    * Update diagnosis notes, work notes, required parts, and repair status.
    * Endpoint: PATCH /api/v1/technician/jobs/{id}/work-update
    */

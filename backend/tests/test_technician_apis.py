@@ -795,3 +795,66 @@ def test_technician_cannot_verify_or_deliver_approved_job(
         json={},
     )
     assert r_verify.status_code == 403
+
+
+def test_one_technician_one_job_and_diagnosis_estimate(
+    client, technician_token, tech_customer, admin_user, db_session
+):
+    # Job 1 assigned to technician (in received status)
+    job1 = ServiceRequest(
+        service_number="SRV-2026-12-9001",
+        customer_id=tech_customer.id,
+        machine_brand="Juki",
+        machine_model="DDL-8700",
+        machine_category="Lockstitch",
+        reported_problem="Oil leak",
+        status=ServiceRequestStatus.RECEIVED,
+        payment_status=PaymentStatus.PENDING,
+        assigned_technician_id=None,
+        registered_by=admin_user.id,
+    )
+    job2 = ServiceRequest(
+        service_number="SRV-2026-12-9002",
+        customer_id=tech_customer.id,
+        machine_brand="Brother",
+        machine_model="S-7200C",
+        machine_category="Lockstitch",
+        reported_problem="Motor noise",
+        status=ServiceRequestStatus.RECEIVED,
+        payment_status=PaymentStatus.PENDING,
+        assigned_technician_id=None,
+        registered_by=admin_user.id,
+    )
+    db_session.add_all([job1, job2])
+    db_session.commit()
+
+    # Claim job1 succeeds
+    c1 = client.post(
+        f"/api/v1/technician/jobs/{job1.id}/claim",
+        headers={"Authorization": f"Bearer {technician_token}"},
+    )
+    assert c1.status_code == 200
+
+    # Claim job2 while job1 is ongoing fails with 409 Conflict
+    c2 = client.post(
+        f"/api/v1/technician/jobs/{job2.id}/claim",
+        headers={"Authorization": f"Bearer {technician_token}"},
+    )
+    assert c2.status_code == 409
+
+    # Submit diagnosis + parts + estimate on job1
+    diag = client.post(
+        f"/api/v1/technician/jobs/{job1.id}/diagnosis-estimate",
+        headers={"Authorization": f"Bearer {technician_token}"},
+        json={
+            "diagnosis_notes": "Oil seal damaged",
+            "required_parts": [{"part_name": "Oil Seal", "qty": 2}],
+            "estimated_cost": 1200,
+        },
+    )
+    assert diag.status_code == 200
+    assert diag.json()["status"] == "estimated"
+    from app.models import EstimateApprovalStatus
+    db_session.refresh(job1)
+    assert float(job1.estimated_cost) == 1200.0
+    assert job1.estimate_approval_status == EstimateApprovalStatus.PENDING

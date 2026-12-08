@@ -10,6 +10,7 @@ import {
   Edit3,
   History,
   PhoneCall,
+  MessageCircle,
 } from 'lucide-react';
 import { serviceRequestService } from '../../services/serviceRequest';
 import type {
@@ -287,6 +288,36 @@ export const EstimateAndApprovalPanel: React.FC<EstimateAndApprovalPanelProps> =
               <PhoneCall className="w-3.5 h-3.5" />
               <span>Record Customer Decision</span>
             </button>
+          )}
+
+          {hasEstimate && request.estimated_cost != null && (
+            <a
+              href={(() => {
+                const digits = (request.customer?.mobile_number || '').replace(/\D/g, '');
+                const waPhone =
+                  digits.length === 10
+                    ? `91${digits}`
+                    : digits.startsWith('91') && digits.length >= 12
+                    ? digits
+                    : digits;
+                const amount = Number(request.estimated_cost).toFixed(2);
+                const msg = encodeURIComponent(
+                  `Namaste ${request.customer?.full_name || 'Customer'},\n` +
+                    `Shanta Marketing Service Update (${request.service_number}):\n` +
+                    `Machine: ${request.machine_brand} ${request.machine_model}\n` +
+                    `Estimated Repair Cost: ₹${amount}\n` +
+                    (request.technician_notes ? `Diagnosis: ${request.technician_notes}\n` : '') +
+                    `\nPlease reply OK to confirm & start repair.`
+                );
+                return waPhone ? `https://wa.me/${waPhone}?text=${msg}` : `https://wa.me/?text=${msg}`;
+              })()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold shadow-xs transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Send Estimate on WhatsApp</span>
+            </a>
           )}
         </div>
       )}

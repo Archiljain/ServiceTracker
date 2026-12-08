@@ -12,8 +12,6 @@ import {
   Languages, 
   Wrench, 
   Clock, 
-  Package, 
-  FileText,
   AlertCircle,
   RefreshCw,
   History,
@@ -26,9 +24,7 @@ import { TRANSLATIONS } from '../services/technicianTranslations';
 import type { Language, Translations } from '../services/technicianTranslations';
 import { technicianService } from '../services/technicianService';
 import type { 
-  TechnicianJobDetail, 
-  ServiceRequestStatus,
-  TechnicianWorkUpdateInput
+  TechnicianJobDetail
 } from '../types';
 
 export const TechnicianJobDetailPage: React.FC = () => {
@@ -45,9 +41,8 @@ export const TechnicianJobDetailPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   // Workflow Form State
-  const [selectedNextStatus, setSelectedNextStatus] = useState<ServiceRequestStatus | 'keep'>('keep');
-  const [workNotes, setWorkNotes] = useState<string>('');
   const [diagnosisNotes, setDiagnosisNotes] = useState<string>('');
+  const [estimateAmount, setEstimateAmount] = useState<string>('');
   const [partRows, setPartRows] = useState<Array<{ part_name: string; qty: number }>>([
     { part_name: '', qty: 1 },
   ]);
@@ -59,8 +54,7 @@ export const TechnicianJobDetailPage: React.FC = () => {
   const [speechSupported, setSpeechSupported] = useState<boolean>(true);
   const recognitionRef = useRef<any>(null);
 
-  // Modal & feedback states
-  const [showConfirmModal, setShowConfirmModal] = useState<boolean>(false);
+  // Feedback state
   const [submittedFeedback, setSubmittedFeedback] = useState<boolean>(false);
 
   // Fetch job
@@ -72,7 +66,9 @@ export const TechnicianJobDetailPage: React.FC = () => {
     try {
       const data = await technicianService.getTechnicianJobById(id);
       setJob(data);
-      setWorkNotes(data.technician_notes || '');
+      if (data.technician_notes && !diagnosisNotes) {
+        setDiagnosisNotes(data.technician_notes.replace(/^\[Diagnosis\]\s*/i, ''));
+      }
       
       // Load structured spare parts (supports object[], string[], or string)
       if (Array.isArray(data.required_parts) && data.required_parts.length > 0) {
@@ -101,18 +97,8 @@ export const TechnicianJobDetailPage: React.FC = () => {
       } else {
         setPartRows([{ part_name: '', qty: 1 }]);
       }
-
-      // Default next status option along the simplified 4-step workflow
-      if (data.status === 'received') {
-        setSelectedNextStatus('diagnosing');
-      } else if (data.status === 'diagnosing') {
-        setSelectedNextStatus('repairing');
-      } else if (data.status === 'repairing' || data.status === 'approved' || data.status === 'waiting_parts' || data.status === 'testing') {
-        setSelectedNextStatus('ready_for_delivery');
-      } else if (data.status === 'ready_for_delivery') {
-        setSelectedNextStatus('delivered');
-      } else {
-        setSelectedNextStatus('keep');
+      if (data.estimated_cost !== null && data.estimated_cost !== undefined) {
+        setEstimateAmount(String(data.estimated_cost));
       }
     } catch (err: any) {
       console.error('Failed to load job details:', err);
@@ -152,7 +138,7 @@ export const TechnicianJobDetailPage: React.FC = () => {
           transcript += event.results[i][0].transcript;
         }
         if (transcript) {
-          setWorkNotes((prev) => (prev ? `${prev} ${transcript}` : transcript));
+          setDiagnosisNotes((prev) => (prev ? `${prev} ${transcript}` : transcript));
         }
       };
 
@@ -196,6 +182,16 @@ export const TechnicianJobDetailPage: React.FC = () => {
         return { label: t.statusReceived, color: 'bg-slate-100 text-slate-800 border-slate-300' };
       case 'diagnosing':
         return { label: t.statusDiagnosing, color: 'bg-blue-100 text-blue-900 border-blue-300 font-bold' };
+      case 'estimated':
+        return {
+          label: lang === 'hi' ? 'एस्टीमेट भेजा गया (पुष्टि बाकी)' : 'Estimate Sent (Awaiting Approval)',
+          color: 'bg-indigo-100 text-indigo-900 border-indigo-300 font-bold',
+        };
+      case 'approved':
+        return {
+          label: lang === 'hi' ? 'ग्राहक स्वीकृत - मरम्मत शुरू करें' : 'Approved - Start Repair',
+          color: 'bg-teal-100 text-teal-900 border-teal-300 font-bold',
+        };
       case 'repairing':
         return { label: t.statusRepairing, color: 'bg-amber-100 text-amber-900 border-amber-300 font-bold' };
       case 'waiting_parts':
@@ -211,101 +207,23 @@ export const TechnicianJobDetailPage: React.FC = () => {
       default:
         return { label: job.status, color: 'bg-slate-100 text-slate-800 border-slate-300' };
     }
-  }, [job, t]);
+  }, [job, t, lang]);
 
-  // Step-by-step status options in Step 2:
-  // 1) received -> Diagnosis
-  // 2) diagnosing -> Repairing
-  // 3) repairing (or approved/waiting_parts/testing) -> Ready for Delivery OR Repairing Remaining
-  // 4) ready_for_delivery -> Delivered
-  const transitionOptions = useMemo(() => {
-    if (!job) return [];
-    const list: Array<{ value: ServiceRequestStatus | 'keep'; label: string; icon: any }> = [];
+  // 1-click Diagnosis + Parts + Estimate submission
+  const handleSubmitDiagnosisEstimate = async () => {
+    if (!job) return;
+    setSubmitError(null);
 
-    switch (job.status) {
-      case 'received':
-        list.push({
-          value: 'diagnosing',
-          label: lang === 'hi' ? 'जाँच शुरू करें (Diagnosis)' : 'Diagnosis',
-          icon: Clock,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'स्थिति न बदलें (केवल नोट्स/पार्ट्स जोड़ें)' : 'Keep Status (Add Notes/Parts Only)',
-          icon: FileText,
-        });
-        break;
-
-      case 'diagnosing':
-        list.push({
-          value: 'repairing',
-          label: lang === 'hi' ? 'मरम्मत शुरू करें (Repairing)' : 'Repairing',
-          icon: Wrench,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'जाँच जारी रखें (केवल नोट्स/पार्ट्स जोड़ें)' : 'Keep Diagnosing (Add Notes/Parts Only)',
-          icon: FileText,
-        });
-        break;
-
-      case 'estimated':
-        list.push({
-          value: 'keep',
-          label:
-            lang === 'hi'
-              ? 'ग्राहक स्वीकृति की प्रतीक्षा (केवल नोट्स/पार्ट्स जोड़ें)'
-              : 'Awaiting Customer Approval (Add Notes/Parts Only)',
-          icon: FileText,
-        });
-        break;
-
-      case 'approved':
-      case 'waiting_parts':
-      case 'testing':
-      case 'repairing':
-        list.push({
-          value: 'ready_for_delivery',
-          label: lang === 'hi' ? 'डिलीवरी के लिए तैयार (Ready for Delivery)' : 'Ready for Delivery',
-          icon: Package,
-        });
-        list.push({
-          value: job.status === 'repairing' ? 'keep' : 'repairing',
-          label: lang === 'hi' ? 'मरम्मत बाकी है (Repairing Remaining)' : 'Repairing Remaining',
-          icon: Wrench,
-        });
-        break;
-
-      case 'ready_for_delivery':
-        list.push({
-          value: 'delivered',
-          label: lang === 'hi' ? 'डिलीवर हो गई (Delivered)' : 'Delivered',
-          icon: CheckCircle2,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'स्थिति न बदलें (केवल नोट्स/पार्ट्स जोड़ें)' : 'Keep Status (Add Notes/Parts Only)',
-          icon: FileText,
-        });
-        break;
-
-      default:
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'काम पूरा या बंद हो चुका है' : 'Job is finished or closed',
-          icon: CheckCircle2,
-        });
-        break;
+    if (!diagnosisNotes.trim()) {
+      setSubmitError(lang === 'hi' ? 'कृपया लिखें कि मशीन में क्या खराबी निकली।' : 'Please enter what fault was found.');
+      return;
     }
 
-    return list;
-  }, [job, lang]);
-
-  // Submission handler
-  const handleConfirmSubmit = async () => {
-    if (!job) return;
-    setSubmitting(true);
-    setSubmitError(null);
+    const parsedCost = Number(estimateAmount);
+    if (!estimateAmount.trim() || Number.isNaN(parsedCost) || parsedCost < 0) {
+      setSubmitError(lang === 'hi' ? 'कृपया सही अनुमानित राशि (Estimate Amount) दर्ज करें।' : 'Please enter a valid estimate amount.');
+      return;
+    }
 
     const partsList = partRows
       .map((r) => ({
@@ -314,43 +232,64 @@ export const TechnicianJobDetailPage: React.FC = () => {
       }))
       .filter((r) => r.part_name.length > 0);
 
-    const payload: TechnicianWorkUpdateInput = {
-      technician_notes: workNotes.trim() || null,
-      diagnosis_notes: diagnosisNotes.trim() || null,
-      required_parts: partsList.length > 0 ? partsList : null,
-      status: selectedNextStatus !== 'keep' ? selectedNextStatus : null,
-    };
-
-    // Make sure at least one valid field is provided
-    if (
-      !payload.technician_notes &&
-      !payload.diagnosis_notes &&
-      !payload.required_parts &&
-      !payload.status
-    ) {
-      setSubmitError(
-        lang === 'hi'
-          ? 'कृपया कम से कम नोट्स, आवश्यक पार्ट्स या स्थिति का चयन करें।'
-          : 'Please provide at least work notes, required parts, or a status update.'
-      );
-      setSubmitting(false);
-      return;
-    }
-
+    setSubmitting(true);
     try {
-      const updatedJob = await technicianService.updateTechnicianWork(job.id, payload);
+      const updatedJob = await technicianService.submitDiagnosisEstimate(job.id, {
+        diagnosis_notes: diagnosisNotes.trim(),
+        required_parts: partsList.length > 0 ? partsList : null,
+        estimated_cost: parsedCost,
+      });
       setJob(updatedJob);
       setSubmittedFeedback(true);
-      setShowConfirmModal(false);
-      setSubmitError(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
-      console.error('Failed to submit work update:', err);
       setSubmitError(
         err?.message ||
-        (lang === 'hi'
-          ? 'अपडेट सबमिट करने में विफल। कृपया पुनः प्रयास करें।'
-          : 'Failed to submit update. Please check inputs and try again.')
+          (lang === 'hi' ? 'जाँच और एस्टीमेट भेजने में त्रुटि हुई।' : 'Failed to submit diagnosis and estimate.')
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 1-click Start Repair (no notes needed)
+  const handleStartRepair = async () => {
+    if (!job) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const updatedJob = await technicianService.updateTechnicianWork(job.id, {
+        status: 'repairing',
+      });
+      setJob(updatedJob);
+      setSubmittedFeedback(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err: any) {
+      setSubmitError(
+        err?.message ||
+          (lang === 'hi' ? 'मरम्मत शुरू करने में त्रुटि हुई।' : 'Failed to start repair.')
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 1-click Mark Completed (moves to ready_for_delivery -> Work Completed tab)
+  const handleMarkCompleted = async () => {
+    if (!job) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const updatedJob = await technicianService.updateTechnicianWork(job.id, {
+        status: 'ready_for_delivery',
+      });
+      setJob(updatedJob);
+      setSubmittedFeedback(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err: any) {
+      setSubmitError(
+        err?.message ||
+          (lang === 'hi' ? 'काम पूरा करने में त्रुटि हुई।' : 'Failed to mark service as completed.')
       );
     } finally {
       setSubmitting(false);
@@ -393,7 +332,7 @@ export const TechnicianJobDetailPage: React.FC = () => {
     );
   }
 
-  const isTerminalStatus = ['delivered', 'cancelled'].includes(job.status);
+  const isTerminalStatus = ['ready_for_delivery', 'delivered', 'cancelled'].includes(job.status);
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 antialiased font-sans pb-24">
@@ -617,221 +556,252 @@ export const TechnicianJobDetailPage: React.FC = () => {
           </section>
         )}
 
-        {/* SECTION E: काम की जानकारी (Guided Repair Workflow) */}
+        {/* SECTION E: Simple Step-Free Action Area */}
         {!isTerminalStatus ? (
           <section className="bg-white rounded-2xl p-4 sm:p-5 shadow-md border-2 border-blue-500">
-            <div className="flex items-center space-x-2 text-blue-700 pb-2 border-b border-blue-100 mb-4">
-              <Wrench className="w-6 h-6 flex-shrink-0" />
-              <div>
-                <h2 className="text-lg font-black text-slate-900">
-                  {t.sectionE}
-                </h2>
-                <p className="text-xs text-blue-600 font-semibold">
-                  {t.workflowTitle}
-                </p>
-              </div>
-            </div>
+            {(job.status === 'received' || job.status === 'diagnosing') && (
+              <div className="space-y-4">
+                <div className="flex items-center space-x-2 text-blue-700 pb-2 border-b border-blue-100">
+                  <Wrench className="w-6 h-6 flex-shrink-0" />
+                  <h2 className="text-lg font-black text-slate-900">
+                    {lang === 'hi' ? 'जाँच (Diagnosis)' : 'Diagnosis'}
+                  </h2>
+                </div>
 
-            <div className="space-y-5">
-              {/* Step 1: Inspection notice */}
-              <div className="bg-slate-50 rounded-xl p-3 border border-slate-200">
-                <p className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                  {t.step1Title}
-                </p>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  {t.step1Desc}
-                </p>
-              </div>
-
-              {/* Step 2: Choose Next Status (Allowed transitions for workshop) */}
-              <div>
-                <label className="block text-sm font-extrabold text-slate-900 mb-2">
-                  {t.step2Title}
-                </label>
-
-                <div className="space-y-2.5">
-                  {transitionOptions.map((opt) => {
-                    const isSelected = selectedNextStatus === opt.value;
-                    const IconComp = opt.icon;
-
-                    return (
+                {/* 1. What is wrong? */}
+                <div>
+                  <label htmlFor="diag-notes" className="block text-sm font-extrabold text-slate-900 mb-1.5">
+                    {lang === 'hi' ? 'क्या खराबी निकली?' : 'What is wrong? (Fault / Diagnosis)'}
+                  </label>
+                  {speechSupported && (
+                    <div className="mb-2">
                       <button
-                        key={String(opt.value)}
                         type="button"
-                        onClick={() => setSelectedNextStatus(opt.value)}
-                        className={`w-full text-left min-h-[48px] p-3.5 rounded-xl border-2 flex items-center justify-between transition-all ${
-                          isSelected
-                            ? 'border-blue-600 bg-blue-50 text-blue-950 font-bold shadow-sm'
-                            : 'border-slate-300 bg-white text-slate-700 hover:border-slate-400'
+                        onClick={toggleSpeechRecognition}
+                        className={`w-full min-h-[44px] rounded-xl font-bold text-xs flex items-center justify-center space-x-2 transition-all ${
+                          isListening
+                            ? 'bg-rose-600 text-white animate-pulse shadow-md'
+                            : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300'
                         }`}
                       >
-                        <div className="flex items-center space-x-3">
-                          <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                            isSelected ? 'border-blue-600 bg-blue-600' : 'border-slate-400'
-                          }`}>
-                            {isSelected && (
-                              <div className="w-2 h-2 rounded-full bg-white" />
-                            )}
-                          </div>
-                          <span className="text-sm font-bold">
-                            {opt.label}
-                          </span>
-                        </div>
-                        <IconComp className={`w-5 h-5 ${isSelected ? 'text-blue-600' : 'text-slate-300'}`} />
+                        {isListening ? (
+                          <>
+                            <MicOff className="w-4 h-4" />
+                            <span>{t.speechListening} ({t.speechStop})</span>
+                          </>
+                        ) : (
+                          <>
+                            <Mic className="w-4 h-4 text-blue-600" />
+                            <span>{t.speechStart}</span>
+                          </>
+                        )}
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Diagnosis Findings Notes */}
-              <div>
-                <label htmlFor="diag-notes" className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  {lang === 'hi' ? 'जाँच का निष्कर्ष (Diagnosis Findings)' : 'Diagnosis Findings'}
-                </label>
-                <textarea
-                  id="diag-notes"
-                  rows={2}
-                  value={diagnosisNotes}
-                  onChange={(e) => setDiagnosisNotes(e.target.value)}
-                  placeholder={lang === 'hi' ? 'उदा. वाइंडिंग जली हुई है, बेयरिंग जाम है...' : 'e.g. Winding burnt, bearing seized...'}
-                  className="w-full rounded-xl border border-slate-300 p-3 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed shadow-inner"
-                />
-              </div>
-
-              {/* Step 3: Work Notes Input + Voice Mic Input */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label htmlFor="work-notes" className="text-sm font-extrabold text-slate-900">
-                    {t.step3Title}
-                  </label>
+                    </div>
+                  )}
+                  <textarea
+                    id="diag-notes"
+                    rows={3}
+                    value={diagnosisNotes}
+                    onChange={(e) => setDiagnosisNotes(e.target.value)}
+                    placeholder={lang === 'hi' ? 'जैसे: रोटरी हुक खराब है, मोटर वाइंडिंग जली है...' : 'e.g. Rotary hook worn out, motor winding burnt...'}
+                    className="w-full rounded-xl border border-slate-300 p-3 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 leading-relaxed"
+                  />
                 </div>
 
-                {/* Big Voice Input Button */}
-                {speechSupported && (
-                  <div className="mb-2">
+                {/* 2. Parts Required (Name + No. of Parts) */}
+                <div className="bg-purple-50 border border-purple-200 rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="block text-xs font-bold uppercase tracking-wider text-purple-950">
+                      {lang === 'hi' ? 'क्या पार्ट्स लगेंगे? (नाम और संख्या)' : 'Parts Required (Name & No. of Parts)'}
+                    </span>
                     <button
                       type="button"
-                      onClick={toggleSpeechRecognition}
-                      className={`w-full min-h-[48px] rounded-xl font-bold text-sm flex items-center justify-center space-x-2 transition-all ${
-                        isListening
-                          ? 'bg-rose-600 text-white animate-pulse shadow-md ring-4 ring-rose-200'
-                          : 'bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-800 border border-slate-300'
-                      }`}
+                      onClick={() => setPartRows((prev) => [...prev, { part_name: '', qty: 1 }])}
+                      className="inline-flex items-center space-x-1 text-xs font-bold text-purple-700 hover:text-purple-900 bg-white border border-purple-300 px-2.5 py-1 rounded-lg"
                     >
-                      {isListening ? (
-                        <>
-                          <MicOff className="w-5 h-5" />
-                          <span>{t.speechListening} ({t.speechStop})</span>
-                        </>
-                      ) : (
-                        <>
-                          <Mic className="w-5 h-5 text-blue-600" />
-                          <span>{t.speechStart}</span>
-                        </>
-                      )}
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{lang === 'hi' ? 'पार्ट जोड़ें' : 'Add Part'}</span>
                     </button>
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2 text-[11px] font-bold text-purple-900 px-0.5">
+                    <div className="col-span-8">{lang === 'hi' ? 'पार्ट का नाम' : 'Name of Part'}</div>
+                    <div className="col-span-3 text-center">{lang === 'hi' ? 'संख्या' : 'No. of Parts'}</div>
+                    <div className="col-span-1" />
+                  </div>
+
+                  <div className="space-y-2">
+                    {partRows.map((row, idx) => (
+                      <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                        <input
+                          type="text"
+                          value={row.part_name}
+                          onChange={(e) =>
+                            setPartRows((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, part_name: e.target.value } : item))
+                            )
+                          }
+                          placeholder={lang === 'hi' ? 'जैसे: रोटरी हुक, बेयरिंग' : 'e.g. Rotary Hook, Bearing'}
+                          className="col-span-8 min-h-[44px] rounded-xl border border-purple-300 px-3 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          value={row.qty}
+                          onChange={(e) =>
+                            setPartRows((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, qty: Math.max(1, parseInt(e.target.value || '1', 10) || 1) } : item
+                              )
+                            )
+                          }
+                          className="col-span-3 min-h-[44px] rounded-xl border border-purple-300 px-2 text-sm font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPartRows((prev) =>
+                              prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ part_name: '', qty: 1 }]
+                            )
+                          }
+                          className="col-span-1 flex items-center justify-center min-h-[44px] text-rose-500 hover:text-rose-700"
+                          title={lang === 'hi' ? 'हटाएँ' : 'Remove'}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3. Estimate Amount */}
+                <div>
+                  <label htmlFor="estimate-amount" className="block text-sm font-extrabold text-slate-900 mb-1.5">
+                    {lang === 'hi' ? 'अनुमानित खर्च (₹ Estimate Amount)' : 'Estimate Amount (₹)'}
+                  </label>
+                  <input
+                    id="estimate-amount"
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={estimateAmount}
+                    onChange={(e) => setEstimateAmount(e.target.value)}
+                    placeholder={lang === 'hi' ? 'जैसे: 1500' : 'e.g. 1500'}
+                    className="w-full min-h-[48px] rounded-xl border border-slate-300 px-3.5 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                  />
+                </div>
+
+                {submitError && (
+                  <div className="bg-rose-50 border border-rose-300 text-rose-900 text-xs p-3 rounded-xl flex items-center space-x-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                    <span>{submitError}</span>
                   </div>
                 )}
 
-                {/* Textarea for manual editing */}
-                <textarea
-                  id="work-notes"
-                  rows={4}
-                  value={workNotes}
-                  onChange={(e) => setWorkNotes(e.target.value)}
-                  placeholder={t.step3Placeholder}
-                  className="w-full rounded-xl border border-slate-300 p-3 text-base font-medium text-slate-900 focus:outline-none focus:ring-4 focus:ring-blue-100 focus:border-blue-500 leading-relaxed shadow-inner"
-                />
-              </div>
-
-              {/* Required Spare Parts structured input: Name of Part & No. of Parts */}
-              <div className="bg-purple-50 border border-purple-200 rounded-xl p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="block text-xs font-bold uppercase tracking-wider text-purple-950">
-                    {lang === 'hi' ? 'ज़रूरी स्पेयर पार्ट्स (नाम और संख्या)' : 'Spare Parts (Name & No. of Parts)'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setPartRows((prev) => [...prev, { part_name: '', qty: 1 }])}
-                    className="inline-flex items-center space-x-1 text-xs font-bold text-purple-700 hover:text-purple-900 bg-white border border-purple-300 px-2.5 py-1 rounded-lg"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>{lang === 'hi' ? 'पार्ट जोड़ें' : 'Add Part'}</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-12 gap-2 text-[11px] font-bold text-purple-900 px-0.5">
-                  <div className="col-span-8">{lang === 'hi' ? 'पार्ट का नाम' : 'Name of Part'}</div>
-                  <div className="col-span-3 text-center">{lang === 'hi' ? 'संख्या' : 'No. of Parts'}</div>
-                  <div className="col-span-1" />
-                </div>
-
-                <div className="space-y-2">
-                  {partRows.map((row, idx) => (
-                    <div key={idx} className="grid grid-cols-12 gap-2 items-center">
-                      <input
-                        type="text"
-                        value={row.part_name}
-                        onChange={(e) =>
-                          setPartRows((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, part_name: e.target.value } : item))
-                          )
-                        }
-                        placeholder={lang === 'hi' ? 'जैसे: रोटरी हुक, बेयरिंग' : 'e.g. Rotary Hook, Bearing'}
-                        className="col-span-8 min-h-[44px] rounded-xl border border-purple-300 px-3 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        value={row.qty}
-                        onChange={(e) =>
-                          setPartRows((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, qty: Math.max(1, parseInt(e.target.value || '1', 10) || 1) } : item
-                            )
-                          )
-                        }
-                        className="col-span-3 min-h-[44px] rounded-xl border border-purple-300 px-2 text-sm font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPartRows((prev) =>
-                            prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ part_name: '', qty: 1 }]
-                          )
-                        }
-                        className="col-span-1 flex items-center justify-center min-h-[44px] text-rose-500 hover:text-rose-700"
-                        title={lang === 'hi' ? 'हटाएँ' : 'Remove'}
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Error feedback */}
-              {submitError && (
-                <div className="bg-rose-50 border border-rose-300 text-rose-900 text-xs p-3 rounded-xl flex items-center space-x-2">
-                  <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
-                  <span>{submitError}</span>
-                </div>
-              )}
-
-              {/* Step 4: Submit Button (min 48px height, large primary action) */}
-              <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowConfirmModal(true)}
+                  onClick={handleSubmitDiagnosisEstimate}
                   disabled={submitting}
-                  className="w-full min-h-[52px] bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-black text-base flex items-center justify-center space-x-2 shadow-lg transition-all focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:opacity-50"
+                  className="w-full min-h-[52px] bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-black text-base flex items-center justify-center space-x-2 shadow-lg transition-all disabled:opacity-50"
                 >
                   <Send className="w-5 h-5" />
-                  <span>{submitting ? (lang === 'hi' ? 'जमा हो रहा है...' : 'Submitting...') : t.submitButton}</span>
+                  <span>
+                    {submitting
+                      ? lang === 'hi'
+                        ? 'भेजा जा रहा है...'
+                        : 'Submitting...'
+                      : lang === 'hi'
+                      ? 'जाँच और एस्टीमेट भेजें'
+                      : 'Submit Diagnosis & Estimate'}
+                  </span>
                 </button>
               </div>
-            </div>
+            )}
+
+            {job.status === 'estimated' && (
+              <div className="text-center py-4 space-y-2">
+                <Clock className="w-10 h-10 text-indigo-600 mx-auto" />
+                <h3 className="text-base font-black text-slate-900">
+                  {lang === 'hi'
+                    ? 'ऑफिस और ग्राहक की पुष्टि की प्रतीक्षा है'
+                    : 'Waiting for Office & Customer Approval'}
+                </h3>
+                {job.estimated_cost != null && (
+                  <p className="text-sm font-bold text-indigo-700">
+                    {lang === 'hi' ? 'भेजा गया एस्टीमेट:' : 'Submitted Estimate:'} ₹{Number(job.estimated_cost).toFixed(2)}
+                  </p>
+                )}
+                <p className="text-xs text-slate-600">
+                  {lang === 'hi'
+                    ? 'ऑफिस से WhatsApp पुष्टि और ग्राहक के OK करने के बाद यहाँ "मरम्मत शुरू करें" बटन दिखेगा।'
+                    : 'Once office confirms and customer approves on WhatsApp, the Start Repair button will appear here.'}
+                </p>
+              </div>
+            )}
+
+            {job.status === 'approved' && (
+              <div className="space-y-3 text-center">
+                <CheckCircle2 className="w-10 h-10 text-teal-600 mx-auto" />
+                <h3 className="text-base font-black text-slate-900">
+                  {lang === 'hi' ? 'ग्राहक ने एस्टीमेट स्वीकृत कर दिया है!' : 'Customer Approved the Estimate!'}
+                </h3>
+                {submitError && (
+                  <div className="bg-rose-50 border border-rose-300 text-rose-900 text-xs p-3 rounded-xl flex items-center space-x-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleStartRepair}
+                  disabled={submitting}
+                  className="w-full min-h-[52px] bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl font-black text-base flex items-center justify-center space-x-2 shadow-lg transition-all disabled:opacity-50"
+                >
+                  <Wrench className="w-5 h-5" />
+                  <span>
+                    {submitting
+                      ? lang === 'hi'
+                        ? 'अपडेट हो रहा है...'
+                        : 'Updating...'
+                      : lang === 'hi'
+                      ? 'मरम्मत शुरू करें (Start Repair)'
+                      : 'Start Repair'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {(job.status === 'repairing' || job.status === 'waiting_parts' || job.status === 'testing') && (
+              <div className="space-y-3 text-center">
+                <Wrench className="w-10 h-10 text-amber-600 mx-auto" />
+                <h3 className="text-base font-black text-slate-900">
+                  {lang === 'hi' ? 'मशीन की मरम्मत चल रही है' : 'Repair in Progress'}
+                </h3>
+                {submitError && (
+                  <div className="bg-rose-50 border border-rose-300 text-rose-900 text-xs p-3 rounded-xl flex items-center space-x-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleMarkCompleted}
+                  disabled={submitting}
+                  className="w-full min-h-[52px] bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white rounded-xl font-black text-base flex items-center justify-center space-x-2 shadow-lg transition-all disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-5 h-5" />
+                  <span>
+                    {submitting
+                      ? lang === 'hi'
+                        ? 'अपडेट हो रहा है...'
+                        : 'Updating...'
+                      : lang === 'hi'
+                      ? 'मरम्मत पूरी हुई (Completed)'
+                      : 'Completed'}
+                  </span>
+                </button>
+              </div>
+            )}
           </section>
         ) : (
           <section className="bg-slate-100 rounded-2xl p-5 border border-slate-300 text-center">
@@ -855,44 +825,6 @@ export const TechnicianJobDetailPage: React.FC = () => {
           </p>
         </section>
       </main>
-
-      {/* Confirmation Modal before Submit */}
-      {showConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 animate-scale-in">
-            <div className="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mx-auto mb-3">
-              <Send className="w-6 h-6" />
-            </div>
-
-            <h3 className="text-lg font-black text-center text-slate-900 leading-tight">
-              {t.confirmTitle}
-            </h3>
-            <p className="text-xs text-center text-slate-600 mt-2 leading-relaxed">
-              {t.confirmMessage}
-            </p>
-
-            <div className="mt-5 space-y-2">
-              <button
-                type="button"
-                onClick={handleConfirmSubmit}
-                disabled={submitting}
-                className="w-full min-h-[48px] bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold rounded-xl text-base shadow-sm disabled:opacity-50"
-              >
-                {submitting ? (lang === 'hi' ? 'जमा हो रहा है...' : 'Submitting...') : t.confirmSubmit}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowConfirmModal(false)}
-                disabled={submitting}
-                className="w-full min-h-[48px] bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm"
-              >
-                {t.confirmCancel}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

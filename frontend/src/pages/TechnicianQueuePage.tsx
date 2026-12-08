@@ -15,7 +15,8 @@ import {
   LogOut,
   RefreshCw,
   Search,
-  AlertCircle
+  AlertCircle,
+  Lock
 } from 'lucide-react';
 import { TRANSLATIONS } from '../services/technicianTranslations';
 import type { Language, Translations } from '../services/technicianTranslations';
@@ -35,7 +36,7 @@ export const TechnicianQueuePage: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'today' | 'completed'>('today');
+  const [activeTab, setActiveTab] = useState<'available' | 'ongoing' | 'completed'>('available');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [claimingJobId, setClaimingJobId] = useState<string | null>(null);
 
@@ -98,17 +99,35 @@ export const TechnicianQueuePage: React.FC = () => {
     []
   );
 
-  const todayJobs = useMemo(
-    () => jobs.filter((j) => !completedStatuses.includes(j.status)),
+  const availableJobs = useMemo(
+    () => jobs.filter((j) => j.is_assigned_to_me === false && !completedStatuses.includes(j.status)),
+    [jobs, completedStatuses]
+  );
+
+  const ongoingJobs = useMemo(
+    () => jobs.filter((j) => j.is_assigned_to_me !== false && !completedStatuses.includes(j.status)),
     [jobs, completedStatuses]
   );
 
   const completedJobs = useMemo(
-    () => jobs.filter((j) => completedStatuses.includes(j.status)),
+    () => jobs.filter((j) => j.is_assigned_to_me !== false && completedStatuses.includes(j.status)),
     [jobs, completedStatuses]
   );
 
-  const displayedJobs = activeTab === 'today' ? todayJobs : completedJobs;
+  const hasOngoingJob = ongoingJobs.length > 0;
+
+  useEffect(() => {
+    if (hasOngoingJob && activeTab === 'available') {
+      setActiveTab('ongoing');
+    }
+  }, [hasOngoingJob, activeTab]);
+
+  const displayedJobs =
+    activeTab === 'available'
+      ? availableJobs
+      : activeTab === 'ongoing'
+      ? ongoingJobs
+      : completedJobs;
 
   // Status badge formatter
   const getStatusDisplay = (status: ServiceRequestStatus) => {
@@ -117,6 +136,16 @@ export const TechnicianQueuePage: React.FC = () => {
         return { label: t.statusReceived, color: 'bg-slate-100 text-slate-800 border-slate-300' };
       case 'diagnosing':
         return { label: t.statusDiagnosing, color: 'bg-blue-100 text-blue-900 border-blue-300 font-bold' };
+      case 'estimated':
+        return {
+          label: lang === 'hi' ? 'एस्टीमेट भेजा गया (पुष्टि बाकी)' : 'Estimate Sent (Awaiting Approval)',
+          color: 'bg-indigo-100 text-indigo-900 border-indigo-300 font-bold',
+        };
+      case 'approved':
+        return {
+          label: lang === 'hi' ? 'ग्राहक स्वीकृत - मरम्मत शुरू करें' : 'Approved - Start Repair',
+          color: 'bg-teal-100 text-teal-900 border-teal-300 font-bold',
+        };
       case 'repairing':
         return { label: t.statusRepairing, color: 'bg-amber-100 text-amber-900 border-amber-300 font-bold' };
       case 'waiting_parts':
@@ -216,14 +245,26 @@ export const TechnicianQueuePage: React.FC = () => {
           <div className="mt-4 bg-blue-50 border-2 border-blue-200 rounded-xl p-3.5 flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <div className="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center font-black text-2xl shadow-sm">
-                {todayJobs.length}
+                {hasOngoingJob ? ongoingJobs.length : availableJobs.length}
               </div>
               <div>
                 <p className="text-base font-extrabold text-blue-950 leading-tight">
-                  {lang === 'hi' ? `${todayJobs.length} ${t.assignedCount}` : `${todayJobs.length} ${t.assignedCount}`}
+                  {hasOngoingJob
+                    ? lang === 'hi'
+                      ? 'आपका 1 काम अभी चल रहा है'
+                      : '1 Ongoing Service in Progress'
+                    : lang === 'hi'
+                    ? `${availableJobs.length} नए काम उपलब्ध हैं`
+                    : `${availableJobs.length} Available Service(s)`}
                 </p>
                 <p className="text-xs text-blue-700 font-medium">
-                  {lang === 'hi' ? 'आज इन मशीनों पर काम करना है' : 'Assigned machines requiring action today'}
+                  {hasOngoingJob
+                    ? lang === 'hi'
+                      ? 'एक समय में एक ही काम कर सकते हैं — पूरा होने पर नए काम खुलेंगे'
+                      : 'One technician, one job at a time — finish it to unlock All Services'
+                    : lang === 'hi'
+                    ? 'नीचे से कोई एक काम चुनें (Take Job)'
+                    : 'Pick a service below by clicking Take Job'}
                 </p>
               </div>
             </div>
@@ -244,38 +285,66 @@ export const TechnicianQueuePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Tab Switcher - Extra Large for Easy Tapping */}
-        <div className="grid grid-cols-2 gap-2 mb-4 bg-slate-200 p-1.5 rounded-xl">
+        {/* 3-Tab Switcher: All Services (locked when ongoing exists), Ongoing, Completed */}
+        <div className="grid grid-cols-3 gap-1.5 mb-4 bg-slate-200 p-1.5 rounded-xl">
           <button
             type="button"
-            onClick={() => setActiveTab('today')}
-            className={`min-h-[48px] rounded-lg font-bold text-sm flex items-center justify-center space-x-2 transition-all ${
-              activeTab === 'today'
+            disabled={hasOngoingJob}
+            onClick={() => !hasOngoingJob && setActiveTab('available')}
+            className={`min-h-[48px] rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center space-x-1 transition-all px-1.5 ${
+              hasOngoingJob
+                ? 'bg-slate-200/70 text-slate-400 cursor-not-allowed'
+                : activeTab === 'available'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'bg-transparent text-slate-700 hover:text-slate-900 active:bg-slate-300'
+            }`}
+            title={
+              hasOngoingJob
+                ? lang === 'hi'
+                  ? 'चल रहा काम पूरा होने तक बंद है'
+                  : 'Locked until ongoing job completes'
+                : undefined
+            }
+          >
+            {hasOngoingJob ? <Lock className="w-3.5 h-3.5 flex-shrink-0" /> : <Wrench className="w-3.5 h-3.5 flex-shrink-0" />}
+            <span className="truncate">{lang === 'hi' ? 'सभी काम' : 'All Services'}</span>
+            <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${
+              activeTab === 'available' && !hasOngoingJob ? 'bg-indigo-800 text-white' : 'bg-slate-300 text-slate-700'
+            }`}>
+              {availableJobs.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('ongoing')}
+            className={`min-h-[48px] rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center space-x-1 transition-all px-1.5 ${
+              activeTab === 'ongoing'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'bg-transparent text-slate-700 hover:text-slate-900 active:bg-slate-300'
             }`}
           >
-            <Clock className="w-4 h-4" />
-            <span>{t.todayJobs}</span>
-            <span className={`text-xs px-2 py-0.5 rounded-full ${
-              activeTab === 'today' ? 'bg-blue-800 text-white' : 'bg-slate-300 text-slate-700'
+            <Clock className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate">{lang === 'hi' ? 'चल रहा काम' : 'Ongoing'}</span>
+            <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${
+              activeTab === 'ongoing' ? 'bg-blue-800 text-white' : 'bg-slate-300 text-slate-700'
             }`}>
-              {todayJobs.length}
+              {ongoingJobs.length}
             </span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('completed')}
-            className={`min-h-[48px] rounded-lg font-bold text-sm flex items-center justify-center space-x-2 transition-all ${
+            className={`min-h-[48px] rounded-lg font-bold text-xs sm:text-sm flex items-center justify-center space-x-1 transition-all px-1.5 ${
               activeTab === 'completed'
                 ? 'bg-emerald-600 text-white shadow-sm'
                 : 'bg-transparent text-slate-700 hover:text-slate-900 active:bg-slate-300'
             }`}
           >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{t.completedJobs}</span>
-            <span className={`text-xs px-2 py-0.5 rounded-full ${
+            <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+            <span className="truncate">{lang === 'hi' ? 'पूरे काम' : 'Completed'}</span>
+            <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${
               activeTab === 'completed' ? 'bg-emerald-800 text-white' : 'bg-slate-300 text-slate-700'
             }`}>
               {completedJobs.length}
@@ -318,7 +387,15 @@ export const TechnicianQueuePage: React.FC = () => {
               <div className="bg-white rounded-2xl p-8 text-center border border-slate-200 shadow-sm">
                 <CheckCircle2 className="w-14 h-14 text-emerald-500 mx-auto mb-3" />
                 <p className="text-base font-bold text-slate-800">
-                  {activeTab === 'today' ? t.noJobsToday : t.noCompletedJobs}
+                  {activeTab === 'available'
+                    ? lang === 'hi'
+                      ? 'अभी कोई नया काम उपलब्ध नहीं है'
+                      : 'No available services right now'
+                    : activeTab === 'ongoing'
+                    ? lang === 'hi'
+                      ? 'अभी कोई काम चल नहीं रहा है'
+                      : 'No ongoing service'
+                    : t.noCompletedJobs}
                 </p>
                 <p className="text-xs text-slate-500 mt-1">
                   {lang === 'hi' 

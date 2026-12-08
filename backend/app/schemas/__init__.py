@@ -314,6 +314,20 @@ class TechnicianJobDetailResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class TechnicianDiagnosisEstimateRequest(BaseModel):
+    diagnosis_notes: str = Field(..., min_length=1)
+    required_parts: Optional[Any] = None
+    estimated_cost: Decimal = Field(..., ge=0)
+
+    @field_validator("diagnosis_notes")
+    @classmethod
+    def validate_diagnosis_notes(cls, v: str) -> str:
+        cleaned = v.strip()
+        if not cleaned:
+            raise ValueError("Diagnosis notes cannot be blank.")
+        return cleaned
+
+
 class TechnicianWorkUpdateRequest(BaseModel):
     technician_notes: Optional[str] = None
     diagnosis_notes: Optional[str] = None

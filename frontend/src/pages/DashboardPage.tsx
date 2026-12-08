@@ -24,14 +24,16 @@ export const DashboardPage: React.FC = () => {
     readyForDelivery: 0,
   });
   const [recentRequests, setRecentRequests] = useState<ServiceRequest[]>([]);
+  const [pendingEstimates, setPendingEstimates] = useState<ServiceRequest[]>([]);
 
   useEffect(() => {
     let isMounted = true;
     Promise.all([
       serviceRequestService.getMetrics(),
       serviceRequestService.getOfficeQueue({ limit: 5, sort_by: 'newest' }),
+      serviceRequestService.listServiceRequests({ status: 'estimated', limit: 10 }),
     ])
-      .then(([metrics, recent]) => {
+      .then(([metrics, recent, estimatedList]) => {
         if (isMounted) {
           setStats({
             totalActiveRequests: metrics.total_active,
@@ -40,6 +42,7 @@ export const DashboardPage: React.FC = () => {
             readyForDelivery: metrics.ready_for_delivery,
           });
           setRecentRequests(recent);
+          setPendingEstimates(estimatedList);
         }
       })
       .catch((err) => {
@@ -141,6 +144,49 @@ export const DashboardPage: React.FC = () => {
           </Link>
         </div>
       </div>
+
+      {/* 1b. Pending Estimate Notifications */}
+      {pendingEstimates.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-lg p-4 shadow-sm space-y-2.5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-2 text-amber-900 font-bold text-sm">
+              <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+              <span>
+                {isHi
+                  ? `${pendingEstimates.length} एस्टीमेट की पुष्टि और WhatsApp भेजना बाकी है`
+                  : `${pendingEstimates.length} Estimate(s) Awaiting Office Confirmation & WhatsApp`}
+              </span>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            {pendingEstimates.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-2 bg-white border border-amber-200 rounded-md px-3 py-2 text-xs"
+              >
+                <div className="flex items-center flex-wrap gap-2">
+                  <span className="font-mono font-bold text-slate-900">{item.service_number}</span>
+                  <span className="text-slate-700 font-semibold">
+                    {item.machine_brand} {item.machine_model}
+                  </span>
+                  {item.estimated_cost != null && (
+                    <span className="font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                      ₹{Number(item.estimated_cost).toFixed(2)}
+                    </span>
+                  )}
+                </div>
+                <Link
+                  to={`/service-requests/${item.id}`}
+                  className="inline-flex items-center space-x-1 text-blue-600 hover:text-blue-800 font-bold"
+                >
+                  <span>{isHi ? 'पुष्टि करें / WhatsApp भेजें' : 'Confirm & Send WhatsApp'}</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 2. Key Metrics Cards */}
       <div className="grid grid-cols-4 gap-2 sm:gap-4">
