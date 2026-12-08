@@ -94,7 +94,7 @@ export const TechnicianQueuePage: React.FC = () => {
 
   // Terminal workshop statuses for separating active vs completed jobs
   const completedStatuses: ServiceRequestStatus[] = useMemo(
-    () => ['ready_for_delivery', 'delivered', 'cancelled'],
+    () => ['delivered', 'cancelled'],
     []
   );
 

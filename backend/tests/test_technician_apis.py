@@ -272,44 +272,52 @@ def test_technician_valid_status_transitions(client, technician_token, assigned_
 
 
 # ---------------------------------------------------------------------------
-# 10. Invalid status transitions are rejected (e.g. received -> repairing)
+# 10. Invalid status transitions are rejected (e.g. received -> waiting_parts)
 # ---------------------------------------------------------------------------
 def test_technician_invalid_status_transitions_rejected(
     client, technician_token, assigned_job
 ):
-    # assigned_job is currently 'received'. Attempting direct jump to 'repairing'
+    # assigned_job is currently 'received'. Attempting jump to 'waiting_parts' is invalid
     response = client.patch(
         f"/api/v1/technician/jobs/{assigned_job.id}/work-update",
         headers={"Authorization": f"Bearer {technician_token}"},
-        json={"status": "repairing"},
+        json={"status": "waiting_parts"},
     )
     assert response.status_code == 400
     assert "Invalid status transition" in response.json()["detail"]
 
 
 # ---------------------------------------------------------------------------
-# 11. Technician cannot mark jobs ready for delivery (returns 403)
+# 11. Technician can mark jobs ready for delivery
 # ---------------------------------------------------------------------------
-def test_technician_cannot_mark_ready_for_delivery(client, technician_token, assigned_job):
+def test_technician_can_mark_ready_for_delivery(client, technician_token, assigned_job):
     response = client.patch(
         f"/api/v1/technician/jobs/{assigned_job.id}/work-update",
         headers={"Authorization": f"Bearer {technician_token}"},
         json={"status": "ready_for_delivery"},
     )
-    assert response.status_code == 403
-    assert "not authorized" in response.json()["detail"].lower()
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready_for_delivery"
 
 
 # ---------------------------------------------------------------------------
-# 12. Technician cannot mark jobs delivered (returns 403)
+# 12. Technician can mark jobs delivered (and cannot cancel -> 403)
 # ---------------------------------------------------------------------------
-def test_technician_cannot_mark_delivered(client, technician_token, assigned_job):
+def test_technician_can_mark_delivered_and_cannot_cancel(client, technician_token, assigned_job):
     response = client.patch(
         f"/api/v1/technician/jobs/{assigned_job.id}/work-update",
         headers={"Authorization": f"Bearer {technician_token}"},
         json={"status": "delivered"},
     )
-    assert response.status_code == 403
+    assert response.status_code == 200
+    assert response.json()["status"] == "delivered"
+
+    cancel_res = client.patch(
+        f"/api/v1/technician/jobs/{assigned_job.id}/work-update",
+        headers={"Authorization": f"Bearer {technician_token}"},
+        json={"status": "cancelled"},
+    )
+    assert cancel_res.status_code == 403
 
 
 # ---------------------------------------------------------------------------
@@ -440,7 +448,7 @@ def test_failed_update_does_not_partially_commit(
         headers={"Authorization": f"Bearer {technician_token}"},
         json={
             "technician_notes": "Malicious or invalid update notes",
-            "status": "ready_for_delivery",  # Forbidden for technician
+            "status": "cancelled",  # Forbidden for technician
         },
     )
     assert response.status_code == 403
@@ -772,13 +780,13 @@ def test_technician_cannot_verify_or_deliver_approved_job(
     assigned_job.status = ServiceRequestStatus.TESTING
     db_session.commit()
 
-    # Technician cannot move testing -> ready_for_delivery (403)
-    r_ready = client.patch(
+    # Technician cannot cancel job (403)
+    r_cancel = client.patch(
         f"/api/v1/technician/jobs/{assigned_job.id}/work-update",
         headers={"Authorization": f"Bearer {technician_token}"},
-        json={"status": "ready_for_delivery"},
+        json={"status": "cancelled"},
     )
-    assert r_ready.status_code == 403
+    assert r_cancel.status_code == 403
 
     # Technician cannot call office /verify (403)
     r_verify = client.post(

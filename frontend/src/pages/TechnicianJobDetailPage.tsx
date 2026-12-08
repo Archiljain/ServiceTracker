@@ -18,7 +18,9 @@ import {
   RefreshCw,
   History,
   ShieldCheck,
-  Info
+  Info,
+  Plus,
+  Trash2
 } from 'lucide-react';
 import { TRANSLATIONS } from '../services/technicianTranslations';
 import type { Language, Translations } from '../services/technicianTranslations';
@@ -46,7 +48,9 @@ export const TechnicianJobDetailPage: React.FC = () => {
   const [selectedNextStatus, setSelectedNextStatus] = useState<ServiceRequestStatus | 'keep'>('keep');
   const [workNotes, setWorkNotes] = useState<string>('');
   const [diagnosisNotes, setDiagnosisNotes] = useState<string>('');
-  const [partsInput, setPartsInput] = useState<string>('');
+  const [partRows, setPartRows] = useState<Array<{ part_name: string; qty: number }>>([
+    { part_name: '', qty: 1 },
+  ]);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   
@@ -70,22 +74,43 @@ export const TechnicianJobDetailPage: React.FC = () => {
       setJob(data);
       setWorkNotes(data.technician_notes || '');
       
-      // If required_parts is an array or string
-      if (Array.isArray(data.required_parts)) {
-        setPartsInput(data.required_parts.join(', '));
-      } else if (typeof data.required_parts === 'string') {
-        setPartsInput(data.required_parts);
+      // Load structured spare parts (supports object[], string[], or string)
+      if (Array.isArray(data.required_parts) && data.required_parts.length > 0) {
+        const parsed = data.required_parts
+          .map((p: any) => {
+            if (typeof p === 'string') {
+              return { part_name: p.trim(), qty: 1 };
+            }
+            if (p && typeof p === 'object') {
+              return {
+                part_name: String(p.part_name || p.name || '').trim(),
+                qty: Math.max(1, Number(p.qty || p.quantity) || 1),
+              };
+            }
+            return null;
+          })
+          .filter((x: { part_name: string; qty: number } | null): x is { part_name: string; qty: number } => Boolean(x && x.part_name));
+        setPartRows(parsed.length > 0 ? parsed : [{ part_name: '', qty: 1 }]);
+      } else if (typeof data.required_parts === 'string' && data.required_parts.trim()) {
+        const parsed = data.required_parts
+          .split(',')
+          .map((p) => p.trim())
+          .filter(Boolean)
+          .map((p) => ({ part_name: p, qty: 1 }));
+        setPartRows(parsed.length > 0 ? parsed : [{ part_name: '', qty: 1 }]);
+      } else {
+        setPartRows([{ part_name: '', qty: 1 }]);
       }
 
-      // Default next status option based on current status
+      // Default next status option along the simplified 4-step workflow
       if (data.status === 'received') {
         setSelectedNextStatus('diagnosing');
       } else if (data.status === 'diagnosing') {
         setSelectedNextStatus('repairing');
-      } else if (data.status === 'waiting_parts') {
-        setSelectedNextStatus('repairing');
-      } else if (data.status === 'repairing') {
-        setSelectedNextStatus('testing');
+      } else if (data.status === 'repairing' || data.status === 'approved' || data.status === 'waiting_parts' || data.status === 'testing') {
+        setSelectedNextStatus('ready_for_delivery');
+      } else if (data.status === 'ready_for_delivery') {
+        setSelectedNextStatus('delivered');
       } else {
         setSelectedNextStatus('keep');
       }
@@ -188,126 +213,57 @@ export const TechnicianJobDetailPage: React.FC = () => {
     }
   }, [job, t]);
 
-  // Allowed transitions options based on current status
+  // Simplified 4-state transition options: Diagnosis, Repairing, Ready for Delivery, Delivered
   const transitionOptions = useMemo(() => {
     if (!job) return [];
     const list: Array<{ value: ServiceRequestStatus | 'keep'; label: string; icon: any }> = [];
 
-    switch (job.status) {
-      case 'received':
-        list.push({
-          value: 'diagnosing',
-          label: lang === 'hi' ? 'जाँच शुरू करें (Diagnosing)' : 'Start Diagnosis (Diagnosing)',
-          icon: Clock,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'स्थिति न बदलें (केवल नोट्स जोड़ें)' : 'Keep Status (Add Notes Only)',
-          icon: FileText,
-        });
-        break;
-
-      case 'diagnosing':
-        list.push({
-          value: 'repairing',
-          label: lang === 'hi' ? 'समस्या मिल गई - मरम्मत शुरू करें' : 'Problem Found - Start Repair',
-          icon: Wrench,
-        });
-        list.push({
-          value: 'waiting_parts',
-          label: lang === 'hi' ? 'स्पेयर पार्ट्स की ज़रूरत है' : 'Need Spare Parts',
-          icon: Package,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'जाँच जारी रखें (केवल नोट्स जोड़ें)' : 'Keep Diagnosing (Add Notes Only)',
-          icon: FileText,
-        });
-        break;
-
-      case 'estimated':
-        // Estimate is pending or rejected; technician cannot start repair until office records approval (status -> 'approved')
-        list.push({
-          value: 'keep',
-          label:
-            lang === 'hi'
-              ? 'ग्राहक स्वीकृति की प्रतीक्षा (केवल नोट्स जोड़ें)'
-              : 'Awaiting Customer Approval (Add Notes Only)',
-          icon: FileText,
-        });
-        break;
-
-      case 'approved':
-        list.push({
-          value: 'repairing',
-          label: lang === 'hi' ? 'स्वीकृत मरम्मत शुरू करें (Repairing)' : 'Start Repair (Repairing)',
-          icon: Wrench,
-        });
-        list.push({
-          value: 'waiting_parts',
-          label: lang === 'hi' ? 'स्पेयर पार्ट्स की ज़रूरत है' : 'Need Spare Parts',
-          icon: Package,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'स्थिति न बदलें (केवल नोट्स जोड़ें)' : 'Keep Status (Add Notes Only)',
-          icon: FileText,
-        });
-        break;
-
-      case 'repairing':
-        list.push({
-          value: 'testing',
-          label: lang === 'hi' ? 'परीक्षण / टेस्टिंग के लिए भेजें' : 'Send to Testing',
-          icon: CheckCircle2,
-        });
-        list.push({
-          value: 'waiting_parts',
-          label: lang === 'hi' ? 'और पार्ट्स की ज़रूरत है' : 'Need More Spare Parts',
-          icon: Package,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'मरम्मत जारी रखें (केवल नोट्स जोड़ें)' : 'Keep Repairing (Add Notes Only)',
-          icon: FileText,
-        });
-        break;
-
-      case 'waiting_parts':
-        list.push({
-          value: 'repairing',
-          label: lang === 'hi' ? 'पार्ट्स मिल गए - मरम्मत फिर शुरू करें' : 'Parts Received - Resume Repair',
-          icon: Wrench,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'पार्ट्स का इंतज़ार जारी रखें' : 'Still Waiting for Parts',
-          icon: Package,
-        });
-        break;
-
-      case 'testing':
-        list.push({
-          value: 'repairing',
-          label: lang === 'hi' ? 'खराबी बाकी है - पुनः मरम्मत में भेजें' : 'Testing Failed - Resume Repair',
-          icon: Wrench,
-        });
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'परीक्षण जारी रखें (केवल नोट्स जोड़ें)' : 'Keep Testing (Add Notes Only)',
-          icon: CheckCircle2,
-        });
-        break;
-
-      default:
-        // Closed / terminal office statuses
-        list.push({
-          value: 'keep',
-          label: lang === 'hi' ? 'काम पूरा या बंद हो चुका है' : 'Job is finished or closed',
-          icon: CheckCircle2,
-        });
-        break;
+    if (job.status === 'estimated') {
+      list.push({
+        value: 'keep',
+        label:
+          lang === 'hi'
+            ? 'ग्राहक स्वीकृति की प्रतीक्षा (केवल नोट्स/पार्ट्स जोड़ें)'
+            : 'Awaiting Customer Approval (Add Notes/Parts Only)',
+        icon: FileText,
+      });
+      return list;
     }
+
+    if (job.status !== 'diagnosing' && job.status !== 'ready_for_delivery') {
+      list.push({
+        value: 'diagnosing',
+        label: lang === 'hi' ? 'जाँच (Diagnosis)' : 'Diagnosis',
+        icon: Clock,
+      });
+    }
+    if (job.status !== 'repairing') {
+      list.push({
+        value: 'repairing',
+        label: lang === 'hi' ? 'मरम्मत (Repairing)' : 'Repairing',
+        icon: Wrench,
+      });
+    }
+    if (job.status !== 'ready_for_delivery') {
+      list.push({
+        value: 'ready_for_delivery',
+        label: lang === 'hi' ? 'डिलीवरी के लिए तैयार (Ready for Delivery)' : 'Ready for Delivery',
+        icon: Package,
+      });
+    }
+    if (job.status !== 'delivered') {
+      list.push({
+        value: 'delivered',
+        label: lang === 'hi' ? 'डिलीवर हो गई (Delivered)' : 'Delivered',
+        icon: CheckCircle2,
+      });
+    }
+
+    list.push({
+      value: 'keep',
+      label: lang === 'hi' ? 'स्थिति न बदलें (केवल नोट्स/पार्ट्स जोड़ें)' : 'Keep Status (Add Notes/Parts Only)',
+      icon: FileText,
+    });
 
     return list;
   }, [job, lang]);
@@ -318,10 +274,12 @@ export const TechnicianJobDetailPage: React.FC = () => {
     setSubmitting(true);
     setSubmitError(null);
 
-    const partsList = partsInput
-      .split(',')
-      .map((p) => p.trim())
-      .filter(Boolean);
+    const partsList = partRows
+      .map((r) => ({
+        part_name: r.part_name.trim(),
+        qty: Math.max(1, Number(r.qty) || 1),
+      }))
+      .filter((r) => r.part_name.length > 0);
 
     const payload: TechnicianWorkUpdateInput = {
       technician_notes: workNotes.trim() || null,
@@ -402,7 +360,7 @@ export const TechnicianJobDetailPage: React.FC = () => {
     );
   }
 
-  const isTerminalStatus = ['ready_for_delivery', 'delivered', 'cancelled'].includes(job.status);
+  const isTerminalStatus = ['delivered', 'cancelled'].includes(job.status);
 
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 antialiased font-sans pb-24">
@@ -754,19 +712,70 @@ export const TechnicianJobDetailPage: React.FC = () => {
                 />
               </div>
 
-              {/* Required Spare Parts input field */}
-              <div className="bg-purple-50 border border-purple-200 rounded-xl p-3.5 space-y-2">
-                <label htmlFor="parts-input" className="block text-xs font-bold uppercase tracking-wider text-purple-950">
-                  {t.step3PartsLabel}
-                </label>
-                <input
-                  id="parts-input"
-                  type="text"
-                  value={partsInput}
-                  onChange={(e) => setPartsInput(e.target.value)}
-                  placeholder={t.step3PartsPlaceholder}
-                  className="w-full min-h-[48px] rounded-xl border border-purple-300 px-3.5 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
-                />
+              {/* Required Spare Parts structured input: Name of Part & No. of Parts */}
+              <div className="bg-purple-50 border border-purple-200 rounded-xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="block text-xs font-bold uppercase tracking-wider text-purple-950">
+                    {lang === 'hi' ? 'ज़रूरी स्पेयर पार्ट्स (नाम और संख्या)' : 'Spare Parts (Name & No. of Parts)'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPartRows((prev) => [...prev, { part_name: '', qty: 1 }])}
+                    className="inline-flex items-center space-x-1 text-xs font-bold text-purple-700 hover:text-purple-900 bg-white border border-purple-300 px-2.5 py-1 rounded-lg"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{lang === 'hi' ? 'पार्ट जोड़ें' : 'Add Part'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-12 gap-2 text-[11px] font-bold text-purple-900 px-0.5">
+                  <div className="col-span-8">{lang === 'hi' ? 'पार्ट का नाम' : 'Name of Part'}</div>
+                  <div className="col-span-3 text-center">{lang === 'hi' ? 'संख्या' : 'No. of Parts'}</div>
+                  <div className="col-span-1" />
+                </div>
+
+                <div className="space-y-2">
+                  {partRows.map((row, idx) => (
+                    <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                      <input
+                        type="text"
+                        value={row.part_name}
+                        onChange={(e) =>
+                          setPartRows((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, part_name: e.target.value } : item))
+                          )
+                        }
+                        placeholder={lang === 'hi' ? 'जैसे: रोटरी हुक, बेयरिंग' : 'e.g. Rotary Hook, Bearing'}
+                        className="col-span-8 min-h-[44px] rounded-xl border border-purple-300 px-3 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        value={row.qty}
+                        onChange={(e) =>
+                          setPartRows((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, qty: Math.max(1, parseInt(e.target.value || '1', 10) || 1) } : item
+                            )
+                          )
+                        }
+                        className="col-span-3 min-h-[44px] rounded-xl border border-purple-300 px-2 text-sm font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPartRows((prev) =>
+                            prev.length > 1 ? prev.filter((_, i) => i !== idx) : [{ part_name: '', qty: 1 }]
+                          )
+                        }
+                        className="col-span-1 flex items-center justify-center min-h-[44px] text-rose-500 hover:text-rose-700"
+                        title={lang === 'hi' ? 'हटाएँ' : 'Remove'}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
 
               {/* Error feedback */}

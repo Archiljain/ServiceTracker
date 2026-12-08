@@ -29,32 +29,25 @@ router = APIRouter()
 # Strictly technician-only access
 technician_only = RoleChecker([UserRole.TECHNICIAN])
 
-# State machine: explicitly allowed status transitions for the workshop technician role
+# State machine: simplified workshop & delivery transitions for technicians
+SIMPLIFIED_WORKSHOP_STATUSES = {
+    ServiceRequestStatus.DIAGNOSING,
+    ServiceRequestStatus.REPAIRING,
+    ServiceRequestStatus.READY_FOR_DELIVERY,
+    ServiceRequestStatus.DELIVERED,
+}
+
 TECHNICIAN_ALLOWED_TRANSITIONS: dict[ServiceRequestStatus, set[ServiceRequestStatus]] = {
-    ServiceRequestStatus.RECEIVED: {
-        ServiceRequestStatus.DIAGNOSING,
-    },
-    ServiceRequestStatus.DIAGNOSING: {
+    ServiceRequestStatus.RECEIVED: SIMPLIFIED_WORKSHOP_STATUSES,
+    ServiceRequestStatus.DIAGNOSING: SIMPLIFIED_WORKSHOP_STATUSES | {ServiceRequestStatus.WAITING_PARTS},
+    ServiceRequestStatus.ESTIMATED: SIMPLIFIED_WORKSHOP_STATUSES | {ServiceRequestStatus.WAITING_PARTS},
+    ServiceRequestStatus.APPROVED: SIMPLIFIED_WORKSHOP_STATUSES | {ServiceRequestStatus.WAITING_PARTS},
+    ServiceRequestStatus.REPAIRING: SIMPLIFIED_WORKSHOP_STATUSES | {ServiceRequestStatus.WAITING_PARTS, ServiceRequestStatus.TESTING},
+    ServiceRequestStatus.WAITING_PARTS: SIMPLIFIED_WORKSHOP_STATUSES,
+    ServiceRequestStatus.TESTING: SIMPLIFIED_WORKSHOP_STATUSES,
+    ServiceRequestStatus.READY_FOR_DELIVERY: {
         ServiceRequestStatus.REPAIRING,
-        ServiceRequestStatus.WAITING_PARTS,
-    },
-    ServiceRequestStatus.ESTIMATED: {
-        ServiceRequestStatus.REPAIRING,
-        ServiceRequestStatus.WAITING_PARTS,
-    },
-    ServiceRequestStatus.APPROVED: {
-        ServiceRequestStatus.REPAIRING,
-        ServiceRequestStatus.WAITING_PARTS,
-    },
-    ServiceRequestStatus.REPAIRING: {
-        ServiceRequestStatus.WAITING_PARTS,
-        ServiceRequestStatus.TESTING,
-    },
-    ServiceRequestStatus.WAITING_PARTS: {
-        ServiceRequestStatus.REPAIRING,
-    },
-    ServiceRequestStatus.TESTING: {
-        ServiceRequestStatus.REPAIRING,
+        ServiceRequestStatus.DELIVERED,
     },
 }
 
@@ -65,8 +58,6 @@ REPAIR_PROGRESSION_STATUSES = {
 }
 
 OFFICE_ONLY_TERMINAL_STATUSES = {
-    ServiceRequestStatus.READY_FOR_DELIVERY,
-    ServiceRequestStatus.DELIVERED,
     ServiceRequestStatus.CANCELLED,
 }
 

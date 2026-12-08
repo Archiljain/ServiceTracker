@@ -45,7 +45,7 @@ test.describe('Sprint 3C.4D — Defect 1: Technician Status Transitions', () => 
     );
   });
 
-  test('Approved job displays repairing & waiting_parts options and submits repairing', async ({ page }) => {
+  test('Approved job displays simplified repair & delivery options and submits structured parts', async ({ page }) => {
     let submittedPayload: any = null;
     await page.route('**/api/**/technician/jobs/job-123', (route) =>
       route.fulfill({
@@ -67,16 +67,20 @@ test.describe('Sprint 3C.4D — Defect 1: Technician Status Transitions', () => 
     await page.goto('/technician/jobs/job-123', { waitUntil: 'networkidle' });
 
     await page.locator('header button').filter({ hasText: /^हिंदी$/ }).click();
-    await expect(page.getByRole('button', { name: /Start Repair \(Repairing\)/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Need Spare Parts/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Repairing$/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Ready for Delivery$/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Delivered$/i })).toBeVisible();
 
-    await page.getByRole('button', { name: /Start Repair \(Repairing\)/i }).click();
+    await page.getByRole('button', { name: /^Repairing$/i }).click();
     await page.locator('#work-notes').fill('Installing approved rotary hook');
+    await page.getByPlaceholder(/e\.g\. Rotary Hook/i).fill('Rotary Hook');
+    await page.locator('input[type="number"]').fill('2');
     await page.getByRole('button', { name: /Submit Work Details/i }).click();
     await page.getByRole('button', { name: /Yes, Submit Info/i }).click();
 
     await expect(page.getByText(/Work information submitted successfully/i)).toBeVisible();
     expect(submittedPayload?.status).toBe('repairing');
+    expect(submittedPayload?.required_parts).toEqual([{ part_name: 'Rotary Hook', qty: 2 }]);
   });
 
   test('Estimated (pending/rejected) job does not offer repair actions', async ({ page }) => {
@@ -92,17 +96,15 @@ test.describe('Sprint 3C.4D — Defect 1: Technician Status Transitions', () => 
     await page.locator('header button').filter({ hasText: /^हिंदी$/ }).click();
 
     await expect(page.getByRole('button', { name: /Awaiting Customer Approval/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Start Repair/i })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Need Spare Parts/i })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Repairing$/i })).toHaveCount(0);
   });
 
-  test('Existing transitions (received, diagnosing, repairing, waiting_parts, testing) remain intact', async ({ page }) => {
+  test('Simplified 4 states (Diagnosis, Repairing, Ready for Delivery, Delivered) are available', async ({ page }) => {
     const expectedByStatus: Array<[string, RegExp]> = [
-      ['received', /Start Diagnosis \(Diagnosing\)/i],
-      ['diagnosing', /Problem Found - Start Repair/i],
-      ['repairing', /Send to Testing/i],
-      ['waiting_parts', /Parts Received - Resume Repair/i],
-      ['testing', /Testing Failed - Resume Repair/i],
+      ['received', /^Diagnosis$/i],
+      ['diagnosing', /^Repairing$/i],
+      ['repairing', /^Ready for Delivery$/i],
+      ['ready_for_delivery', /^Delivered$/i],
     ];
 
     for (const [status, expectedBtn] of expectedByStatus) {
