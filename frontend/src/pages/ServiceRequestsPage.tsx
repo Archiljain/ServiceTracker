@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { serviceRequestService } from '../services/serviceRequest';
 import { useAuth } from '../hooks/useAuth';
+import { useLanguage } from '../hooks/useLanguage';
 import { AssignTechnicianModal } from '../components/AssignTechnicianModal';
 import type { 
   ServiceRequest, 
@@ -31,6 +32,7 @@ const PAGE_SIZE = 20;
 export const ServiceRequestsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
+  const { isHi } = useLanguage();
   const isOfficeOrAdmin = user?.role === 'admin' || user?.role === 'office';
 
   // Filter and search states
@@ -398,10 +400,12 @@ export const ServiceRequestsPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Service Requests
+            {isHi ? 'सर्विस अनुरोध' : 'Service Requests'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Manage machine service requests, monitor repair progress and coordinate technicians.
+            {isHi
+              ? 'मशीन सर्विस अनुरोध प्रबंधित करें, मरम्मत की प्रगति देखें और तकनीशियन असाइन करें।'
+              : 'Manage machine service requests, monitor repair progress and coordinate technicians.'}
           </p>
         </div>
         <div className="flex items-center space-x-3 flex-wrap">
@@ -410,7 +414,7 @@ export const ServiceRequestsPage: React.FC = () => {
             className="inline-flex items-center justify-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-md shadow-sm transition-colors"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>New Service Request</span>
+            <span>{isHi ? 'नया सर्विस अनुरोध' : 'New Service Request'}</span>
           </Link>
         </div>
       </div>

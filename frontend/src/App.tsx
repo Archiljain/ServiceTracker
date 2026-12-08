@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './hooks/useAuth';
+import { LanguageProvider } from './hooks/useLanguage';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { MainLayout } from './layouts/MainLayout';
 import { LoginPage } from './pages/LoginPage';
@@ -16,7 +17,8 @@ import { PwaUpdateBanner } from './components/PwaUpdateBanner';
 
 export function App() {
   return (
-    <AuthProvider>
+    <LanguageProvider>
+      <AuthProvider>
       <BrowserRouter>
         <Routes>
           {/* Public Customer Tracking Route - No authentication or app install required */}
@@ -83,6 +85,7 @@ export function App() {
         <PwaUpdateBanner />
       </BrowserRouter>
     </AuthProvider>
+    </LanguageProvider>
   );
 }
 

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { UserPlus, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { apiRequest } from '../services/api';
+import { useLanguage } from '../hooks/useLanguage';
 import type { User, UserRole } from '../types';
 
 export const UsersPage: React.FC = () => {
+  const { isHi } = useLanguage();
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -73,9 +75,13 @@ export const UsersPage: React.FC = () => {
     <div className="space-y-6">
       <div className="bg-white rounded-lg border border-slate-200 p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Staff Account Management</h1>
+          <h1 className="text-xl font-bold text-slate-900">
+            {isHi ? 'स्टाफ खाता प्रबंधन' : 'Staff Account Management'}
+          </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Admin interface for reviewing and creating authorized office and technician accounts.
+            {isHi
+              ? 'ऑफ़िस और तकनीशियन खातों की समीक्षा और निर्माण के लिए एडमिन पैनल।'
+              : 'Admin interface for reviewing and creating authorized office and technician accounts.'}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -88,7 +94,7 @@ export const UsersPage: React.FC = () => {
             className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-md shadow-sm transition-colors cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Create Staff Account</span>
+            <span>{isHi ? 'नया स्टाफ खाता बनाएं' : 'Create Staff Account'}</span>
           </button>
         </div>
       </div>

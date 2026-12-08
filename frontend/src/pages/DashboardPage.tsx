@@ -12,9 +12,11 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { serviceRequestService } from '../services/serviceRequest';
+import { useLanguage } from '../hooks/useLanguage';
 import type { ServiceRequest, ServiceRequestStatus } from '../types';
 
 export const DashboardPage: React.FC = () => {
+  const { isHi } = useLanguage();
   const [stats, setStats] = useState({
     totalActiveRequests: 0,
     awaitingDiagnosis: 0,
@@ -121,10 +123,12 @@ export const DashboardPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Office Service Operations
+            {isHi ? 'ऑफ़िस सर्विस संचालन' : 'Office Service Operations'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Overview of service requests, workshop queue, and technician assignments.
+            {isHi
+              ? 'सर्विस अनुरोध, वर्कशॉप कतार और तकनीशियन असाइनमेंट का सारांश।'
+              : 'Overview of service requests, workshop queue, and technician assignments.'}
           </p>
         </div>
         <div className="flex items-center space-x-3">
@@ -133,7 +137,7 @@ export const DashboardPage: React.FC = () => {
             className="inline-flex items-center justify-center space-x-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-md shadow-sm transition-colors"
           >
             <PlusCircle className="w-4 h-4" />
-            <span>New Machine Intake</span>
+            <span>{isHi ? 'नया मशीन इंटेक' : 'New Machine Intake'}</span>
           </Link>
         </div>
       </div>
@@ -144,7 +148,7 @@ export const DashboardPage: React.FC = () => {
         <div className="bg-white p-2.5 sm:p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider leading-tight truncate">
-              Total Active
+              {isHi ? 'कुल सक्रिय' : 'Total Active'}
             </span>
             <div className="hidden sm:flex w-8 h-8 rounded-md bg-slate-100 text-slate-600 items-center justify-center shrink-0">
               <ClipboardList className="w-4 h-4" />
@@ -162,7 +166,7 @@ export const DashboardPage: React.FC = () => {
         <div className="bg-white p-2.5 sm:p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider leading-tight truncate">
-              Diagnosis
+              {isHi ? 'जांच' : 'Diagnosis'}
             </span>
             <div className="hidden sm:flex w-8 h-8 rounded-md bg-amber-50 text-amber-600 items-center justify-center shrink-0">
               <Clock className="w-4 h-4" />
@@ -181,7 +185,7 @@ export const DashboardPage: React.FC = () => {
         <div className="bg-white p-2.5 sm:p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider leading-tight truncate">
-              Repairing
+              {isHi ? 'मरम्मत' : 'Repairing'}
             </span>
             <div className="hidden sm:flex w-8 h-8 rounded-md bg-blue-50 text-blue-600 items-center justify-center shrink-0">
               <Wrench className="w-4 h-4" />
@@ -199,7 +203,7 @@ export const DashboardPage: React.FC = () => {
         <div className="bg-white p-2.5 sm:p-5 rounded-lg border border-slate-200 shadow-sm flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[10px] sm:text-xs font-semibold text-slate-500 uppercase tracking-tight sm:tracking-wider leading-tight truncate">
-              Ready
+              {isHi ? 'तैयार' : 'Ready'}
             </span>
             <div className="hidden sm:flex w-8 h-8 rounded-md bg-emerald-50 text-emerald-600 items-center justify-center shrink-0">
               <CheckCircle2 className="w-4 h-4" />

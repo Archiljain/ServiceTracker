@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useLanguage } from '../hooks/useLanguage';
 import { authService } from '../services/auth';
 import type { SystemHealth } from '../types';
 import { 
@@ -17,11 +18,13 @@ import {
   LogOut,
   ChevronRight,
   Menu,
-  X
+  X,
+  Languages
 } from 'lucide-react';
 
 export const MainLayout: React.FC = () => {
   const { user, logout } = useAuth();
+  const { isHi, toggleLang } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const [health, setHealth] = useState<SystemHealth | null>(null);
@@ -58,16 +61,16 @@ export const MainLayout: React.FC = () => {
   };
 
   const navItems: Array<{ name: string; path: string; icon: React.ComponentType<{ className?: string }>; locked?: boolean }> = [
-    { name: 'Dashboard', path: '/', icon: LayoutDashboard },
+    { name: isHi ? 'डैशबोर्ड' : 'Dashboard', path: '/', icon: LayoutDashboard },
     { 
-      name: 'Service Requests', 
+      name: isHi ? 'सर्विस अनुरोध' : 'Service Requests', 
       path: '/service-requests', 
       icon: ClipboardList, 
     },
-    { name: 'New Service Request', path: '/service-requests/new', icon: PlusCircle },
-    { name: 'Customers', path: '/customers', icon: Users, locked: true },
-    { name: 'Reports', path: '/reports', icon: BarChart3, locked: true },
-    { name: 'Settings', path: '/settings', icon: Settings, locked: true },
+    { name: isHi ? 'नया सर्विस अनुरोध' : 'New Service Request', path: '/service-requests/new', icon: PlusCircle },
+    { name: isHi ? 'ग्राहक' : 'Customers', path: '/customers', icon: Users, locked: true },
+    { name: isHi ? 'रिपोर्ट्स' : 'Reports', path: '/reports', icon: BarChart3, locked: true },
+    { name: isHi ? 'सेटिंग्स' : 'Settings', path: '/settings', icon: Settings, locked: true },
   ];
 
   return (
@@ -108,7 +111,7 @@ export const MainLayout: React.FC = () => {
         {/* Sidebar Navigation */}
         <div className="flex-1 py-5 px-3 space-y-1 overflow-y-auto">
           <div className="px-3 pb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-            Office Operations
+            {isHi ? 'ऑफ़िस संचालन' : 'Office Operations'}
           </div>
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -154,7 +157,7 @@ export const MainLayout: React.FC = () => {
           {user?.role === 'admin' && (
             <div className="pt-4 mt-4 border-t border-slate-800">
               <div className="px-3 pb-2 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                Administration
+                {isHi ? 'प्रशासन' : 'Administration'}
               </div>
               <Link
                 to="/users"
@@ -166,7 +169,7 @@ export const MainLayout: React.FC = () => {
               >
                 <div className="flex items-center space-x-3">
                   <Users className="w-4 h-4 text-slate-400" />
-                  <span>Staff Management</span>
+                  <span>{isHi ? 'स्टाफ प्रबंधन' : 'Staff Management'}</span>
                 </div>
                 <span className="text-[10px] bg-purple-900/60 text-purple-300 px-1.5 py-0.5 rounded border border-purple-700">
                   Admin
@@ -179,7 +182,7 @@ export const MainLayout: React.FC = () => {
         {/* Database Status in Sidebar Bottom */}
         <div className="p-4 border-t border-slate-800 bg-slate-950/40">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span className="text-[11px] font-mono">DB Connectivity:</span>
+            <span className="text-[11px] font-mono">{isHi ? 'डेटाबेस स्थिति:' : 'DB Connectivity:'}</span>
             <div className="flex items-center space-x-1.5">
               <span className={`w-2 h-2 rounded-full ${health?.database === 'healthy' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
               <span className="text-slate-300 font-medium capitalize">{health?.database || 'Connecting'}</span>
@@ -211,14 +214,25 @@ export const MainLayout: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by Service ID, machine, customer..."
+                placeholder={isHi ? 'सर्विस आईडी, मशीन या ग्राहक खोजें...' : 'Search by Service ID, machine, customer...'}
                 className="w-full pl-9 pr-3 py-1.5 sm:py-2 border border-slate-300 rounded-md text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 bg-slate-50/50"
               />
             </form>
           </div>
 
-          {/* Right Header: Notifications & User Profile */}
-          <div className="flex items-center space-x-2 sm:space-x-4 ml-3">
+          {/* Right Header: Language Toggle, Notifications & User Profile */}
+          <div className="flex items-center space-x-2 sm:space-x-3 ml-3">
+            {/* Hindi / English Language Toggle */}
+            <button
+              type="button"
+              onClick={toggleLang}
+              title={isHi ? 'Switch to English' : 'हिंदी में बदलें'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5 text-blue-600" />
+              <span>{isHi ? 'EN' : 'हिंदी'}</span>
+            </button>
+
             {/* Notification bell */}
             <div className="relative">
               <button

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { useLanguage } from '../hooks/useLanguage';
 import { 
   ChevronRight, 
   User, 
@@ -38,8 +39,18 @@ interface RegistrationSuccessData {
   created_at: string;
 }
 
+interface ExtraMachineDraft {
+  uid: string;
+  machineName: string;
+  machineType: string;
+  serialNumber: string;
+  conditionNotes: string;
+  reportedProblem: string;
+}
+
 export const NewServiceRequestPage: React.FC = () => {
   const { user } = useAuth();
+  const { isHi } = useLanguage();
 
   // Mode: 'new' vs 'existing'
   const [customerMode, setCustomerMode] = useState<'new' | 'existing'>('new');
@@ -55,11 +66,12 @@ export const NewServiceRequestPage: React.FC = () => {
   const [companyName, setCompanyName] = useState('');
   const [customerType, setCustomerType] = useState<CustomerType>('business');
 
-  // Section B: Machine Fields
+  // Section B: Machine Fields (Primary Machine + optional Extra Machines for same customer)
   const [machineName, setMachineName] = useState('');
   const [machineType, setMachineType] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
   const [conditionNotes, setConditionNotes] = useState('');
+  const [extraMachines, setExtraMachines] = useState<ExtraMachineDraft[]>([]);
 
   // Section C: Problem Description
   const [reportedProblem, setReportedProblem] = useState('');
@@ -90,7 +102,8 @@ export const NewServiceRequestPage: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registeredSuccess, setRegisteredSuccess] = useState<RegistrationSuccessData | null>(null);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [registeredSuccessList, setRegisteredSuccessList] = useState<RegistrationSuccessData[]>([]);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Search debounce ref
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -208,6 +221,18 @@ export const NewServiceRequestPage: React.FC = () => {
       errs.reportedProblem = 'Reported problem description is required.';
     }
 
+    extraMachines.forEach((em, idx) => {
+      if (!em.machineName.trim()) {
+        errs[`extra_${idx}_machineName`] = 'Machine name is required.';
+      }
+      if (!em.machineType.trim()) {
+        errs[`extra_${idx}_machineType`] = 'Machine type is required.';
+      }
+      if (!em.reportedProblem.trim()) {
+        errs[`extra_${idx}_reportedProblem`] = 'Reported problem description is required.';
+      }
+    });
+
     if (!confirmationChecked) {
       errs.confirmation = 'You must confirm physical receipt of the machine and listed accessories.';
     }
@@ -263,30 +288,54 @@ export const NewServiceRequestPage: React.FC = () => {
       // Map UI urgency to backend enum ('critical' -> 'urgent')
       const backendUrgency: ServiceRequestUrgency = urgency === 'critical' ? 'urgent' : urgency;
 
-      // Step 3: Register Service Request with backend
-      const result = await serviceRequestService.createServiceRequest({
-        customer_id: customerId,
-        machine_brand: machineName.trim(),
-        machine_model: machineType.trim(),
-        machine_category: machineType.trim(),
-        machine_serial_number: serialNumber.trim() || undefined,
-        reported_problem: reportedProblem.trim(),
-        accessories_received: accessoriesString,
-        condition_notes: combinedNotes,
-        urgency: backendUrgency,
-      });
+      // Step 3: Register Primary + any Extra Machines for the same customer
+      const createdList: RegistrationSuccessData[] = [];
+      const machinesToSubmit = [
+        {
+          machineName: machineName.trim(),
+          machineType: machineType.trim(),
+          serialNumber: serialNumber.trim(),
+          conditionNotes: combinedNotes,
+          reportedProblem: reportedProblem.trim(),
+          accessories: accessoriesString,
+        },
+        ...extraMachines.map((em) => ({
+          machineName: em.machineName.trim(),
+          machineType: em.machineType.trim(),
+          serialNumber: em.serialNumber.trim(),
+          conditionNotes: em.conditionNotes.trim() || undefined,
+          reportedProblem: em.reportedProblem.trim(),
+          accessories: undefined,
+        })),
+      ];
 
-      // Step 4: Show success view with backend-generated Service ID & one-time tracking link
-      setRegisteredSuccess({
-        id: result.id,
-        service_number: result.service_number,
-        tracking_token: result.tracking_token,
-        customer_name: fullName.trim(),
-        customer_mobile: mobileNumber.trim(),
-        machine_brand: machineName.trim(),
-        machine_model: machineType.trim(),
-        created_at: result.created_at,
-      });
+      for (const m of machinesToSubmit) {
+        const result = await serviceRequestService.createServiceRequest({
+          customer_id: customerId,
+          machine_brand: m.machineName,
+          machine_model: m.machineType,
+          machine_category: m.machineType,
+          machine_serial_number: m.serialNumber || undefined,
+          reported_problem: m.reportedProblem,
+          accessories_received: m.accessories,
+          condition_notes: m.conditionNotes,
+          urgency: backendUrgency,
+        });
+        createdList.push({
+          id: result.id,
+          service_number: result.service_number,
+          tracking_token: result.tracking_token,
+          customer_name: fullName.trim(),
+          customer_mobile: mobileNumber.trim(),
+          machine_brand: m.machineName,
+          machine_model: m.machineType,
+          created_at: result.created_at,
+        });
+      }
+
+      // Step 4: Show success view with backend-generated Service ID(s) & tracking link(s)
+      setRegisteredSuccessList(createdList);
+      setRegisteredSuccess(createdList[0]);
     } catch (err: any) {
       console.error('Service request submission error:', err);
       if (err instanceof ApiError) {
@@ -305,12 +354,11 @@ export const NewServiceRequestPage: React.FC = () => {
     }
   };
 
-  const handleCopyTrackingLink = () => {
-    if (!registeredSuccess) return;
-    const trackingUrl = `${window.location.origin}/track/${registeredSuccess.tracking_token}`;
+  const handleCopyTrackingLink = (item: RegistrationSuccessData) => {
+    const trackingUrl = `${window.location.origin}/track/${item.tracking_token}`;
     navigator.clipboard.writeText(trackingUrl).then(() => {
-      setLinkCopied(true);
-      setTimeout(() => setLinkCopied(false), 2500);
+      setCopiedId(item.id);
+      setTimeout(() => setCopiedId(null), 2500);
     });
   };
 
@@ -328,6 +376,7 @@ export const NewServiceRequestPage: React.FC = () => {
 
   const handleResetForm = () => {
     setRegisteredSuccess(null);
+    setRegisteredSuccessList([]);
     setSelectedCustomerId(null);
     setCustomerMode('new');
     setFullName('');
@@ -339,6 +388,7 @@ export const NewServiceRequestPage: React.FC = () => {
     setMachineType('');
     setSerialNumber('');
     setConditionNotes('');
+    setExtraMachines([]);
     setReportedProblem('');
     setAdditionalNotes('');
     setUrgency('normal');
@@ -347,6 +397,47 @@ export const NewServiceRequestPage: React.FC = () => {
     setConfirmationChecked(false);
     setErrors({});
     setSubmitError(null);
+  };
+
+  const handleAddAnotherForSameCustomer = () => {
+    setRegisteredSuccess(null);
+    setRegisteredSuccessList([]);
+    setCustomerMode('existing');
+    setMachineName('');
+    setMachineType('');
+    setSerialNumber('');
+    setConditionNotes('');
+    setExtraMachines([]);
+    setReportedProblem('');
+    setAdditionalNotes('');
+    setUrgency('normal');
+    setSelectedAccessories([]);
+    setCustomAccessoriesList([]);
+    setConfirmationChecked(false);
+    setErrors({});
+    setSubmitError(null);
+  };
+
+  const handleAddExtraMachine = () => {
+    setExtraMachines((prev) => [
+      ...prev,
+      {
+        uid: `${Date.now()}_${prev.length}`,
+        machineName: '',
+        machineType: '',
+        serialNumber: '',
+        conditionNotes: '',
+        reportedProblem: '',
+      },
+    ]);
+  };
+
+  const handleUpdateExtraMachine = (uid: string, field: keyof ExtraMachineDraft, value: string) => {
+    setExtraMachines((prev) => prev.map((m) => (m.uid === uid ? { ...m, [field]: value } : m)));
+  };
+
+  const handleRemoveExtraMachine = (uid: string) => {
+    setExtraMachines((prev) => prev.filter((m) => m.uid !== uid));
   };
 
   return (
@@ -391,10 +482,12 @@ export const NewServiceRequestPage: React.FC = () => {
             <div className="space-y-1 flex-1">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h3 className="text-lg font-bold text-emerald-900">
-                  Service Request Registered Successfully
+                  {isHi
+                    ? `${registeredSuccessList.length > 1 ? `${registeredSuccessList.length} मशीनें` : 'मशीन'} सफलतापूर्वक पंजीकृत`
+                    : `${registeredSuccessList.length > 1 ? `${registeredSuccessList.length} Machines` : 'Service Request'} Registered Successfully`}
                 </h3>
                 <span className="inline-flex items-center px-3 py-1 bg-emerald-700 text-white font-mono font-bold text-sm rounded shadow-xs">
-                  {registeredSuccess.service_number}
+                  {registeredSuccessList.map((r) => r.service_number).join(', ')}
                 </span>
               </div>
               <p className="text-xs text-emerald-800">
@@ -403,85 +496,87 @@ export const NewServiceRequestPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/80 p-4 rounded-md border border-emerald-200 text-xs">
-            <div>
-              <span className="text-slate-500 block">Service ID:</span>
-              <span className="font-bold text-slate-900 font-mono text-sm">{registeredSuccess.service_number}</span>
-            </div>
-            <div>
-              <span className="text-slate-500 block">Customer:</span>
-              <span className="font-semibold text-slate-900">{registeredSuccess.customer_name}</span>
-            </div>
-            <div>
-              <span className="text-slate-500 block">Machine:</span>
-              <span className="font-semibold text-slate-900">{registeredSuccess.machine_brand} {registeredSuccess.machine_model}</span>
-            </div>
-          </div>
+          <div className="space-y-4">
+            {registeredSuccessList.map((item, idx) => (
+              <div key={item.id} className="bg-white border border-emerald-200 p-4 rounded-md space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <span className="text-slate-500 block">
+                      {registeredSuccessList.length > 1 ? `Machine #${idx + 1} Service ID:` : 'Service ID:'}
+                    </span>
+                    <span className="font-bold text-slate-900 font-mono text-sm">{item.service_number}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Customer:</span>
+                    <span className="font-semibold text-slate-900">{item.customer_name}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Machine:</span>
+                    <span className="font-semibold text-slate-900">{item.machine_brand} ({item.machine_model})</span>
+                  </div>
+                </div>
 
-          {/* One-Time Tracking Link Box */}
-          <div className="bg-white border border-emerald-200 p-4 rounded-md space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                Customer Public Tracking Link
-              </span>
-              <span className="text-[11px] text-amber-700 font-medium bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                One-Time Token Generated
-              </span>
-            </div>
-            <p className="text-xs text-slate-600">
-              Share this tracking link directly with the customer via SMS or WhatsApp for live repair status updates:
-            </p>
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <input
-                type="text"
-                readOnly
-                value={`${window.location.origin}/track/${registeredSuccess.tracking_token}`}
-                className="flex-1 min-w-[200px] bg-slate-50 border border-slate-300 rounded px-3 py-1.5 text-xs font-mono text-slate-700 select-all"
-              />
-              <button
-                type="button"
-                onClick={handleCopyTrackingLink}
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-              >
-                {linkCopied ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-200" />
-                    <span>Copied!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>Copy Link</span>
-                  </>
-                )}
-              </button>
-              <a
-                href={getWhatsAppUrl(registeredSuccess)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold shadow-xs transition-colors"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>Send via WhatsApp</span>
-              </a>
-            </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-emerald-100">
+                  <input
+                    type="text"
+                    readOnly
+                    value={`${window.location.origin}/track/${item.tracking_token}`}
+                    className="flex-1 min-w-[200px] bg-slate-50 border border-slate-300 rounded px-3 py-1.5 text-xs font-mono text-slate-700 select-all"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleCopyTrackingLink(item)}
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                  >
+                    {copiedId === item.id ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-200" />
+                        <span>Copied!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy Link</span>
+                      </>
+                    )}
+                  </button>
+                  <a
+                    href={getWhatsAppUrl(item)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold shadow-xs transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Send via WhatsApp</span>
+                  </a>
+                  <Link
+                    to={`/service-requests/${item.id}`}
+                    className="inline-flex items-center space-x-1 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded text-xs font-semibold transition-colors"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Details</span>
+                  </Link>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="pt-2 flex flex-wrap items-center gap-3">
-            <Link
-              to={`/service-requests/${registeredSuccess.id}`}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs font-semibold shadow-sm transition-colors"
+            <button
+              type="button"
+              onClick={handleAddAnotherForSameCustomer}
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs font-semibold shadow-sm transition-colors cursor-pointer"
             >
-              <FileText className="w-4 h-4" />
-              <span>View Service Slip Details</span>
-            </Link>
+              <Plus className="w-4 h-4" />
+              <span>{isHi ? `${registeredSuccess.customer_name} के लिए एक और मशीन जोड़ें` : `Add Another Machine for ${registeredSuccess.customer_name}`}</span>
+            </button>
             <button
               type="button"
               onClick={handleResetForm}
-              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold shadow-xs transition-colors"
+              className="inline-flex items-center space-x-1.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded text-xs font-semibold shadow-xs transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Register Another Machine</span>
+              <span>{isHi ? 'नया ग्राहक पंजीकृत करें' : 'Register New Customer'}</span>
             </button>
           </div>
         </div>
@@ -955,6 +1050,109 @@ export const NewServiceRequestPage: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {/* Extra Machines (if customer brought 2+ machines, same or different) */}
+            {extraMachines.map((em, idx) => (
+              <div key={em.uid} className="bg-white rounded-lg border border-blue-200 shadow-sm p-6 space-y-4">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <div className="flex items-center space-x-2 text-slate-800 font-semibold">
+                    <Wrench className="w-4 h-4 text-blue-600" />
+                    <h2 className="text-sm uppercase tracking-wider">
+                      {isHi ? `अतिरिक्त मशीन #${idx + 2}` : `Additional Machine #${idx + 2} (Same Customer)`}
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveExtraMachine(em.uid)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-red-600 hover:text-red-700 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isHi ? 'हटाएं' : 'Remove'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
+                      {isHi ? 'मशीन का नाम' : 'Machine Name'} <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={em.machineName}
+                      onChange={(e) => handleUpdateExtraMachine(em.uid, 'machineName', e.target.value)}
+                      placeholder="e.g. Brother S-7200C or Juki DDL-8700-7"
+                      className="mt-1.5 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                    />
+                    {errors[`extra_${idx}_machineName`] && (
+                      <p className="text-xs text-red-600 mt-1">{errors[`extra_${idx}_machineName`]}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
+                      {isHi ? 'मशीन का प्रकार' : 'Machine Type'} <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={em.machineType}
+                      onChange={(e) => handleUpdateExtraMachine(em.uid, 'machineType', e.target.value)}
+                      placeholder="e.g. Lockstitch / Overlock"
+                      className="mt-1.5 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                    />
+                    {errors[`extra_${idx}_machineType`] && (
+                      <p className="text-xs text-red-600 mt-1">{errors[`extra_${idx}_machineType`]}</p>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
+                      Serial Number (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={em.serialNumber}
+                      onChange={(e) => handleUpdateExtraMachine(em.uid, 'serialNumber', e.target.value)}
+                      placeholder="e.g. SR-002"
+                      className="mt-1.5 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm text-slate-900 font-mono placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
+                      Physical Condition on Arrival
+                    </label>
+                    <input
+                      type="text"
+                      value={em.conditionNotes}
+                      onChange={(e) => handleUpdateExtraMachine(em.uid, 'conditionNotes', e.target.value)}
+                      placeholder="Optional arrival condition"
+                      className="mt-1.5 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold uppercase text-slate-700 tracking-wider">
+                      {isHi ? 'मशीन की समस्या' : 'Reported Problem'} <span className="text-red-500">*</span>
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={em.reportedProblem}
+                      onChange={(e) => handleUpdateExtraMachine(em.uid, 'reportedProblem', e.target.value)}
+                      placeholder="Describe the problem for this machine..."
+                      className="mt-1.5 block w-full px-3 py-2 border border-slate-300 rounded-md text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                    />
+                    {errors[`extra_${idx}_reportedProblem`] && (
+                      <p className="text-xs text-red-600 mt-1">{errors[`extra_${idx}_reportedProblem`]}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              onClick={handleAddExtraMachine}
+              className="w-full py-2.5 px-4 border-2 border-dashed border-blue-300 hover:border-blue-500 bg-blue-50/40 hover:bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{isHi ? 'इसी ग्राहक के लिए एक और मशीन जोड़ें' : 'Add Another Machine for This Customer'}</span>
+            </button>
 
             {/* ========================================================
                 SECTION E: Intake Confirmation & Submit
